@@ -8,8 +8,10 @@ WORKDIR /app
 
 RUN apk add --no-cache python3 make g++ gcc
 
-# Pinna pnpm via corepack (måste matcha packageManager i package.json)
-RUN corepack enable && corepack prepare pnpm@12.5.1 --activate
+# Pinna pnpm (måste matcha packageManager i package.json).
+# Corepack finns inte i Node 25+ och node:lts-alpine är nu Node 26,
+# så pnpm installeras via npm i stället.
+RUN npm install -g pnpm@12.5.1
 
 # Kopiera bara det som behövs för att hämta beroenden (cache-vänligt)
 COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml ./

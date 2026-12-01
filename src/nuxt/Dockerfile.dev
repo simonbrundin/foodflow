@@ -13,8 +13,8 @@ COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml* ./
 RUN curl -fsSL https://bun.sh/install | bash
 ENV PATH="/root/.bun/bin:$PATH"
 
-# Install pnpm
-RUN corepack enable && corepack prepare pnpm@12.5.1 --activate
+# Install pnpm (corepack finns inte i Node 25+)
+RUN npm install -g pnpm@12.5.1
 
 # Install dependencies
 RUN pnpm install --frozen-lockfile || pnpm install
