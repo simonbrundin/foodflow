@@ -4,13 +4,31 @@ metadata:
   name: foodflow-db-schema
   namespace: foodflow
 spec:
-  urlFrom:
-    # Applikationsrollen, inte admin: Atlas äger objekten den skapar, så
-    # tabellerna får samma ägare som appen ansluter med. Annars skulle
-    # foodflow sakna rättigheter till tabeller som admin skapat.
-    secretKeyRef:
-      key: uri
-      name: foodflow-db-user
+  # Anslutningen byggs av credentials i stället för av CNPG:ens uri, eftersom
+  # vi måste kunna sätta search_path=public. Utan den blir URL:en "oschemabunden"
+  # och Atlas vägrar diffa den mot en schemafil som deklarerar schema public:
+  #   cannot diff a schema "public" with a database connection
+  # Operatören bygger dessutom dev-databasens URL från samma flagga, så felet
+  # slår igenom på båda sidor.
+  #
+  # Rollen är applikationsrollen foodflow (inte admin) med flit: Atlas äger de
+  # objekt den skapar, så tabellerna får samma ägare som appen ansluter med.
+  # Annars skulle foodflow sakna rättigheter till tabeller som admin skapat.
+  credentials:
+    scheme: postgresql
+    host: foodflow-db-rw.foodflow.svc.cluster.local
+    port: 5432
+    database: foodflow
+    userFrom:
+      secretKeyRef:
+        name: foodflow-db-user
+        key: username
+    passwordFrom:
+      secretKeyRef:
+        name: foodflow-db-user
+        key: password
+    parameters:
+      search_path: public
   schema:
     configMapKeyRef:
       key: schema.sql
