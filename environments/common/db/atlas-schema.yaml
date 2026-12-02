@@ -5,9 +5,12 @@ metadata:
   namespace: foodflow
 spec:
   urlFrom:
+    # Applikationsrollen, inte admin: Atlas äger objekten den skapar, så
+    # tabellerna får samma ägare som appen ansluter med. Annars skulle
+    # foodflow sakna rättigheter till tabeller som admin skapat.
     secretKeyRef:
       key: uri
-      name: foodflow-db-admin
+      name: foodflow-db-user
   schema:
     configMapKeyRef:
       key: schema.sql

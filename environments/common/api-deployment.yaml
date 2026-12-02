@@ -74,15 +74,21 @@ spec:
             limits:
               memory: "256Mi"
               cpu: "500m"
+          # Readiness kontrollerar att databasschemat finns (/api/settings är
+          # en billig läsning mot app_settings). Liveness kontrollerar bara att
+          # processen lever: en trasig databas ska göra podden NotReady, inte
+          # döda den. Tidigare pekade båda på /api/recipes, så ett saknat
+          # schema blev en evig restart-loop i stället för en not-ready pod.
           readinessProbe:
             httpGet:
-              path: /api/recipes
+              path: /api/settings
               port: 8080
             initialDelaySeconds: 5
             periodSeconds: 10
+            failureThreshold: 3
           livenessProbe:
-            httpGet:
-              path: /api/recipes
+            tcpSocket:
               port: 8080
             initialDelaySeconds: 15
             periodSeconds: 20
+            failureThreshold: 3
