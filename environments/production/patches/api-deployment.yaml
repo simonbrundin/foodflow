@@ -7,5 +7,6 @@ spec:
     spec:
       containers:
         - name: api
-          # Updated by CI/CD pipeline
-          image: ghcr.io/simonbrundin/foodflow:616736cf00720c178a04fadf849c616b734a5fc2
+          # Uppdateras av CI (samma bild som foodflow-app, se
+          # .github/workflows/commit.yaml)
+          image: ghcr.io/simonbrundin/foodflow@sha256:6ecceaf7bb06f17d1f9336328772cb607a3d16fbeb758a257c8100956f00ecfc

@@ -45,19 +45,31 @@ jobs:
         env:
           IMAGE: ${{ needs.build-publish-image.outputs.image }}
         run: |
+          set -euo pipefail
           echo "Updating image to: $IMAGE"
-          yq -i '.spec.template.spec.containers[0].image = strenv(IMAGE)' \
-            environments/production/patches/deployment.yaml
-          cat environments/production/patches/deployment.yaml
+          # Samma bild driver både frontend (foodflow-app) och API:t. Båda
+          # målet måste bumpas, annars ligger API:t kvar på en gammal build -
+          # det var så API:t hamnade två månader efter repot och skapade den
+          # gamla TEXT-scheman vid uppstart.
+          for f in environments/production/patches/deployment.yaml \
+                   environments/production/patches/api-deployment.yaml; do
+            yq -i '.spec.template.spec.containers[0].image = strenv(IMAGE)' "$f"
+            written=$(yq -r '.spec.template.spec.containers[0].image' "$f")
+            if [ -z "$written" ] || [ "$written" = "null" ]; then
+              echo "::error title=Image saknas::yq skrev ingen image till $f"
+              exit 1
+            fi
+            echo "$f -> $written"
+          done
 
       - name: Create PR
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          commit-message: "chore: update foodflow-app image [skip ci]"
-          branch: bot/update-foodflow-app-image
+          commit-message: "chore: update foodflow images [skip ci]"
+          branch: bot/update-foodflow-images
           delete-branch: true
-          title: "chore: update foodflow-app image"
+          title: "chore: update foodflow images"
           body: |
             Automated image update from commit workflow
             - Image: `${{ needs.build-publish-image.outputs.image }}`
@@ -66,3 +78,4 @@ jobs:
             skip-review
           add-paths: |
             environments/production/patches/deployment.yaml
+            environments/production/patches/api-deployment.yaml
