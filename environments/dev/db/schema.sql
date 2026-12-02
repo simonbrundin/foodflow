@@ -14,8 +14,11 @@
 --   3. Seed data will be re-loaded by Nuxt's server/utils/seed-*.ts
 -- =====================================================================
 
--- Enable UUID generation (requires pgcrypto or PG 13+)
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- No CREATE EXTENSION here: gen_random_uuid() is a core function since
+-- PostgreSQL 13 and both dev (PG16) and production (PG17) are newer than that.
+-- Atlas' declarative schema parser (community edition) rejects CREATE EXTENSION
+-- with "extensions are available to logged-in users only", which aborted the
+-- whole apply - so the schema must not contain extension statements.
 
 -- =====================================================================
 -- Lookup tables (fixed enums) - use TEXT for readable IDs
