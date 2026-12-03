@@ -61,7 +61,11 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
-    '/': { prerender: true },
+    // Startsidan prerendrades vid bygget, men den läser veckoplan, recept och
+    // varukorg. I CI finns ingen databas, så den statiska sidan bakade in
+    // 500-fel och visade nollor. SSR:en har DB-anslutning i drift - låt den
+    // rendera sidan per request i stället.
+    '/': { prerender: false },
     '/login/**': { prerender: false },
     '/recipes/**': { prerender: false },
     '/week-plan/**': { prerender: false },
