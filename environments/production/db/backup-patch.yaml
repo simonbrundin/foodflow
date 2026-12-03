@@ -1,0 +1,22 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: foodflow-db
+  namespace: foodflow
+spec:
+  # Backup till objektlagring via Barman Cloud-pluginen. Destination,
+  # nycklar och retention ligger i ObjectStore foodflow-db-backups
+  # (db-backup.yaml i samma katalog).
+  #
+  # Ligger i prod-overlayen och inte i common: backupkonfigurationen hör
+  # till den miljö som har en riktig klusterdatabas.
+  #
+  # Pluginen och CNPG:s inbyggda barmanObjectStore får inte vara aktiva
+  # samtidigt, så det här är ett byte i ett steg.
+  backup:
+    target: prefer-standby
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: foodflow-db-backups

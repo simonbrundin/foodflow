@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - ../../common/db
+  - db-backup.yaml
 
 generatorOptions:
   disableNameSuffixHash: true
@@ -14,3 +15,4 @@ configMapGenerator:
 
 patches:
   - path: instances-patch.yaml
+  - path: backup-patch.yaml
