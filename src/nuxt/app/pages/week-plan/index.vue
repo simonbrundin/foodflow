@@ -22,7 +22,6 @@ interface MappedCartIngredient extends CartIngredientBase {
   brand?: string
   price: number
   totalPrice: number
-  pricePerUnit?: number
 }
 
 interface UnmappedCartIngredient extends CartIngredientBase {
@@ -237,8 +236,7 @@ async function saveCart() {
           storeId: selectedStoreId.value,
           storeProductId: ing.storeProductId,
           quantity: ing.amount,
-          unit: ing.unit,
-          pricePerUnit: ing.pricePerUnit
+          unit: ing.unit
         }
       })
     }

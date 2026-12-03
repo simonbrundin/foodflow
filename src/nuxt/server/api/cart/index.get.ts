@@ -1,4 +1,5 @@
-import { queryOne, query, mapShoppingCart, mapShoppingCartItem } from '~/server/utils/db'
+import { queryOne, query } from '~/server/utils/db'
+import { mapShoppingCart, mapShoppingCartItem } from '~/server/utils/mappers'
 
 export default defineEventHandler(async () => {
   const cart = await queryOne(

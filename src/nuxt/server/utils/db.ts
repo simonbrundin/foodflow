@@ -39,26 +39,6 @@ export async function getClient() {
 export default pool
 
 // ============================================
-// Re-export all mappers for backwards compatibility
-// ============================================
-
-export {
-  parseJsonField,
-  mapRecipeIngredients,
-  mapRecipe,
-  mapStore,
-  mapStoreProduct,
-  mapWeekPlan,
-  mapWeekPlanRecipe,
-  mapIngredientType,
-  mapUnit,
-  mapIngredientConversion,
-  mapProductMapping,
-  mapShoppingCartItem,
-  mapShoppingCart
-} from './mappers'
-
-// ============================================
 // Initialize & Seed
 // ============================================
 

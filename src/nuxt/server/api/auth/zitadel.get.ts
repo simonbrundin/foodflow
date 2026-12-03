@@ -1,5 +1,4 @@
 import { eventHandler, getQuery, sendRedirect } from 'h3'
-import { withQuery } from 'ufo'
 import { useRuntimeConfig } from '#imports'
 import type { H3Event } from 'h3'
 
@@ -45,10 +44,10 @@ export default eventHandler(async (event: H3Event) => {
     // Calculate code challenge for PKCE
     const codeChallenge = await calculateCodeChallenge(verifier)
 
-    const authorizationURL = `https://${zitadelConfig.domain}/oauth/v2/authorize`
+    const authorizationURL = new URL(`https://${zitadelConfig.domain}/oauth/v2/authorize`)
     const redirectUrl = zitadelConfig.redirectUrl || `${config.public.appUrl}/api/auth/zitadel`
 
-    return sendRedirect(event, withQuery(authorizationURL, {
+    authorizationURL.search = new URLSearchParams({
       response_type: 'code',
       client_id: zitadelConfig.clientId,
       redirect_uri: redirectUrl,
@@ -56,7 +55,9 @@ export default eventHandler(async (event: H3Event) => {
       state,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256'
-    }))
+    }).toString()
+
+    return sendRedirect(event, authorizationURL.toString())
   }
 
   // Validate state
@@ -98,8 +99,8 @@ export default eventHandler(async (event: H3Event) => {
       }).toString()
     })
 
-    if (tokenResponse.error) {
-      console.error('Token exchange failed:', tokenResponse)
+    if (!tokenResponse.access_token) {
+      console.error('Token exchange returned no access token')
       return sendRedirect(event, '/login?error=token_failed')
     }
 

@@ -1,4 +1,5 @@
-import { query, mapStoreProduct } from '~/server/utils/db'
+import { query } from '~/server/utils/db'
+import { mapStoreProduct } from '~/server/utils/mappers'
 
 export default defineEventHandler(async (event) => {
   const storeId = getRouterParam(event, 'id')

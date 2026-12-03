@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
 
     // 4. Build ingredients array for database
     const ingredients = parsedRecipe.ingredients.map((ing) => {
-      const match = matches.get(ing.rawText)
+      const match = matches.get(ing.rawText ?? '')
       return {
         ingredientTypeId: match?.ingredientTypeId || ing.name || 'unknown',
         amount: ing.amount || 1,

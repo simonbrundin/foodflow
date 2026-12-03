@@ -1,4 +1,5 @@
-import { query, mapIngredientType } from '~/server/utils/db'
+import { query } from '~/server/utils/db'
+import { mapIngredientType } from '~/server/utils/mappers'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)

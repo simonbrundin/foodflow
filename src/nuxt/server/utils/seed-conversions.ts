@@ -108,14 +108,16 @@ export async function seedConversions(): Promise<void> {
       const id = randomUUID()
       const now = new Date().toISOString()
 
-      await execute(`
+      const result = await execute(`
         INSERT INTO ingredient_conversions (
           id, ingredient_type_id, unit_from, unit_to, conversion_factor, notes, created_at
         ) VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (ingredient_type_id, unit_from, unit_to) DO NOTHING
       `, [id, ingredientTypeId, conversion.unitFrom, conversion.unitTo, conversion.factor, conversion.notes || null, now])
 
-      seededCount++
+      if (result.rowCount > 0) {
+        seededCount++
+      }
     } catch {
       // Silently skip errors
     }

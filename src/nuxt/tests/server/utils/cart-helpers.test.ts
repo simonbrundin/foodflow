@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calculateIngredientPrice, findMappedProduct } from '../../../server/utils/cart-helpers'
+import { calculateCartItemPricing, calculateIngredientPrice, findMappedProduct } from '../../../server/utils/cart-helpers'
 
 // ---------------------------------------------------------------------------
 // calculateIngredientPrice
@@ -66,16 +66,54 @@ describe('calculateIngredientPrice', () => {
     expect(calculateIngredientPrice(2, 'msk', product)).toBeCloseTo(3, 2)
   })
 
+  it('applies unit conversion for dl (deciliter = 100g)', () => {
+    const product = makeProduct({ pricePerKg: 100, unit: 'g' })
+    // 2 dl → 200 g → 200 * 0.1 = 20 kr
+    expect(calculateIngredientPrice(2, 'dl', product)).toBeCloseTo(20, 2)
+  })
+
   it('uses unknown unit multiplier 1 as fallback', () => {
     const product = makeProduct({ pricePerKg: 100, unit: 'g' })
-    // Unknown unit → multiplier 1 → 50g treated as 50 * 0.1 = 5 kr
-    expect(calculateIngredientPrice(50, 'dl', product)).toBeCloseTo(5, 2)
+    // Okänd enhet → multiplikator 1 → 50 g → 50 * 0.1 = 5 kr
+    expect(calculateIngredientPrice(50, 'kanna', product)).toBeCloseTo(5, 2)
   })
 
   it('rounds to 2 decimal places', () => {
     const product = makeProduct({ pricePerKg: 33.33, unit: 'g' })
     const result = calculateIngredientPrice(100, 'g', product)
     expect(result.toString()).toMatch(/^3\.33/)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// calculateCartItemPricing
+// ---------------------------------------------------------------------------
+
+describe('calculateCartItemPricing', () => {
+  it('prices pieces from the package size, not from price per gram', () => {
+    // ICA Ägg 10-pack: 42.90 kr för 10 st
+    const product = makeProduct({ price: 42.9, unit: '10st', pricePerKg: 85.8 })
+    const { pricePerUnit, totalPrice } = calculateCartItemPricing(4, 'st', product)
+
+    expect(totalPrice).toBeCloseTo(17.16, 2)
+    expect(pricePerUnit).toBeCloseTo(4.29, 2)
+  })
+
+  it('prices weight from price per kg', () => {
+    // Garant Pasta 400g: 49.75 kr/kg → 400 g = 19.90 kr
+    const product = makeProduct({ price: 19.9, unit: '400g', pricePerKg: 49.75 })
+    const { pricePerUnit, totalPrice } = calculateCartItemPricing(400, 'g', product)
+
+    expect(totalPrice).toBeCloseTo(19.9, 2)
+    expect(pricePerUnit).toBeCloseTo(0.04975, 5)
+  })
+
+  it('handles zero quantity without dividing by zero', () => {
+    const product = makeProduct({ price: 42.9, unit: '10st', pricePerKg: 0 })
+    const { pricePerUnit, totalPrice } = calculateCartItemPricing(0, 'st', product)
+
+    expect(pricePerUnit).toBe(0)
+    expect(totalPrice).toBe(0)
   })
 })
 

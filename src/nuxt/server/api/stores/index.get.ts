@@ -1,4 +1,5 @@
-import { query, mapStore } from '~/server/utils/db'
+import { query } from '~/server/utils/db'
+import { mapStore } from '~/server/utils/mappers'
 
 export default defineEventHandler(async () => {
   const stores = await query(`

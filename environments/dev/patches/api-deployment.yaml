@@ -9,6 +9,9 @@ spec:
       containers:
         - name: api
           env:
+            # Ersätter basens env-lista helt: den pekade på foodflow-db-user
+            # och foodflow-app-secrets, som är CNPG-/SOPS-secrets i prod och
+            # inte finns i kind.
             - $patch: replace
             - name: NODE_ENV
               value: "development"
@@ -17,38 +20,22 @@ spec:
             - name: NUXT_PRESET
               value: "node-server"
             - name: PGHOST
-              valueFrom:
-                secretKeyRef:
-                  name: foodflow-db-user
-                  key: host
+              value: "foodflow-db"
             - name: PGPORT
               value: "5432"
             - name: PGDATABASE
               value: "foodflow"
             - name: PGUSER
-              valueFrom:
-                secretKeyRef:
-                  name: foodflow-db-user
-                  key: username
+              value: "postgres"
             - name: PGPASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: foodflow-db-user
-                  key: password
+              value: "postgres"
+            - name: NUXT_SESSION_PASSWORD
+              value: "dev-session-password-change-me-0123456789"
             - name: NUXT_OAUTH_ZITADEL_CLIENT_ID
-              valueFrom:
-                secretKeyRef:
-                  name: foodflow-app-secrets
-                  key: NUXT_OAUTH_ZITADEL_CLIENT_ID
+              value: "392291832744141228"
             - name: NUXT_OAUTH_ZITADEL_DOMAIN
-              valueFrom:
-                secretKeyRef:
-                  name: foodflow-app-secrets
-                  key: NUXT_OAUTH_ZITADEL_DOMAIN
+              value: "auth.simonbrundin.com"
             - name: NUXT_OAUTH_ZITADEL_REDIRECT_URL
-              valueFrom:
-                secretKeyRef:
-                  name: foodflow-app-secrets
-                  key: NUXT_OAUTH_ZITADEL_REDIRECT_URL
+              value: "http://localhost:3500/api/auth/zitadel"
             - name: APP_URL
               value: "http://localhost:3500"

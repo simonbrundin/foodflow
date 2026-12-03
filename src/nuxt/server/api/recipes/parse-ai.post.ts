@@ -1,3 +1,4 @@
+import { createError, defineEventHandler, readBody } from 'h3'
 import { parseRecipeWithAI, matchIngredientsToDatabase } from '~/server/utils/ai-parser'
 import { getOpenAIKey } from '~/server/utils/settings'
 
@@ -17,7 +18,7 @@ export default defineEventHandler(async (event) => {
 
   if (!apiKey) {
     throw createError({
-      statusCode: 500,
+      statusCode: 503,
       message: 'OpenAI API key inte konfigurerad. Gå till Inställningar för att lägga till din nyckel.'
     })
   }

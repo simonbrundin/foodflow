@@ -1,30 +1,5 @@
 // Recipe parser for extracting recipes from external URLs
-import type { RecipeDifficulty } from './types'
-
-export interface ParsedIngredient {
-  rawText: string
-  amount?: number
-  unit?: string
-  name?: string
-}
-
-export interface ParsedRecipe {
-  title: string
-  description?: string
-  imageUrl?: string
-  prepTime?: number
-  cookTime?: number
-  totalTime?: number
-  servings?: number
-  difficulty?: RecipeDifficulty
-  ingredients: ParsedIngredient[]
-  instructions: string[]
-  tags?: string[]
-  sourceUrl: string
-  sourceName: string
-  confidence: number
-  warnings: string[]
-}
+import type { ParsedIngredient, ParsedRecipe } from '#shared/types'
 
 // ============================================
 // Duration Parsing
@@ -99,9 +74,9 @@ function parseFraction(str: string): number {
 function extractJsonLd(html: string): unknown[] {
   const results: unknown[] = []
   const scriptRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
-  let match
+  let match: RegExpExecArray | null = scriptRegex.exec(html)
 
-  while ((match = scriptRegex.exec(html)) !== null) {
+  while (match !== null) {
     try {
       const jsonContent = match[1]
       if (jsonContent) {
@@ -115,6 +90,8 @@ function extractJsonLd(html: string): unknown[] {
     } catch {
       // Invalid JSON, skip
     }
+
+    match = scriptRegex.exec(html)
   }
 
   return results
@@ -355,7 +332,7 @@ export async function matchIngredientsToTypes(
       }
     }
 
-    if (bestMatch && bestMatch.confidence > 0.5) {
+    if (bestMatch && bestMatch.confidence > 0.5 && ing.rawText) {
       matches.set(ing.rawText, { ingredientTypeId: bestMatch.id, confidence: bestMatch.confidence })
     }
   }

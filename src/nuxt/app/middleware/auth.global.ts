@@ -1,8 +1,10 @@
 /**
- * Auth middleware - protects routes requiring authentication
+ * Global auth-middleware - skickar oinloggade till /login.
  *
- * In development mode, auth is bypassed for easier testing.
- * In production, unauthenticated users are redirected to login.
+ * Detta är en klientmiddleware: den styr navigeringen, inte API:t.
+ * Skrivande API-anrop skyddas separat i server/middleware/auth.ts.
+ *
+ * I utvecklingsläge hoppas kontrollen över för att göra det enkelt att testa.
  */
 export default defineNuxtRouteMiddleware((to) => {
   // Skip auth in development mode
@@ -12,12 +14,10 @@ export default defineNuxtRouteMiddleware((to) => {
 
   const { user } = useUserSession()
 
-  // Public routes that don't require authentication
+  // Publika sidor
   const publicRoutes = [
     '/',
-    '/login',
-    '/api/health',
-    '/api/auth/zitadel'
+    '/login'
   ]
 
   // Check if the current route is public

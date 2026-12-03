@@ -1,4 +1,5 @@
-import { query as dbQuery, mapIngredientConversion } from '~/server/utils/db'
+import { query as dbQuery } from '~/server/utils/db'
+import { mapIngredientConversion } from '~/server/utils/mappers'
 
 export default defineEventHandler(async (event) => {
   const urlQuery = getQuery(event)

@@ -1,5 +1,5 @@
 ---
-status: idea
+status: implemented
 priority: high
 tags: [database, recipes, core]
 created: 2026-01-13

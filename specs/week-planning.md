@@ -1,5 +1,5 @@
 ---
-status: idea
+status: implemented
 priority: high
 tags: [core, ui, week-plan]
 created: 2026-01-13

@@ -1,5 +1,5 @@
 ---
-status: idea
+status: in-progress
 priority: high
 tags: [stores, scraping, integration]
 created: 2026-01-13

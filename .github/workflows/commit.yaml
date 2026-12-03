@@ -7,7 +7,40 @@ on:
   workflow_dispatch:
 
 jobs:
+  verify:
+    name: Tester och typkontroll
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: src/nuxt/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: src/nuxt
+        run: pnpm install --frozen-lockfile
+
+      # typecheck kräver .nuxt/tsconfig.json (skapas av nuxt prepare).
+      - name: Tester
+        working-directory: src/nuxt
+        run: pnpm test
+
+      - name: Typkontroll
+        working-directory: src/nuxt
+        run: pnpm typecheck
+
   build-publish-image:
+    needs: verify
     permissions:
       contents: write
       packages: write

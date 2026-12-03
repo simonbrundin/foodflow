@@ -1,4 +1,5 @@
 import { queryOne, execute } from '~/server/utils/db'
+import { calculateCartItemPricing, recalculateCartTotal } from '~/server/utils/cart-helpers'
 import { randomUUID } from 'crypto'
 
 interface CartItemRequest {
@@ -8,13 +9,14 @@ interface CartItemRequest {
   storeProductId: string
   quantity: number
   unit?: string
-  pricePerUnit?: number
   notes?: string
 }
 
 interface StoreProductRow {
   name: string
   brand: string | null
+  price: number
+  unit: string
   price_per_kg: number
 }
 
@@ -25,7 +27,7 @@ interface IngredientTypeRow {
 export default defineEventHandler(async (event) => {
   const body = await readBody<CartItemRequest>(event)
 
-  const { cartId, ingredientTypeId, storeId, storeProductId, quantity, unit, pricePerUnit, notes } = body
+  const { cartId, ingredientTypeId, storeId, storeProductId, quantity, unit, notes } = body
 
   if (!cartId || !ingredientTypeId || !storeProductId) {
     throw createError({
@@ -36,7 +38,7 @@ export default defineEventHandler(async (event) => {
 
   // Get product
   const product = await queryOne<StoreProductRow>(
-    'SELECT name, brand, price_per_kg FROM store_products WHERE id = $1',
+    'SELECT name, brand, price, unit, price_per_kg FROM store_products WHERE id = $1',
     [storeProductId]
   )
 
@@ -44,9 +46,19 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Product not found' })
   }
 
-  // Calculate total
-  const actualPricePerUnit = pricePerUnit ?? product.price_per_kg / 1000
-  const totalPrice = actualPricePerUnit * quantity
+  const cartUnit = unit || 'g'
+  // Priset räknas alltid ut på servern. Klienten skickade tidigare ett
+  // pricePerUnit som /api/cart/generate aldrig returnerade, vilket gjorde att
+  // fallbacken price_per_kg/1000 användes - och 4 ägg kostade 0,34 kr.
+  const { pricePerUnit, totalPrice } = calculateCartItemPricing(quantity, cartUnit, {
+    id: storeProductId,
+    storeId,
+    name: product.name,
+    price: Number(product.price),
+    unit: product.unit,
+    pricePerKg: Number(product.price_per_kg),
+    inStock: true
+  })
 
   // Get ingredient type name
   const ingType = await queryOne<IngredientTypeRow>(
@@ -62,22 +74,26 @@ export default defineEventHandler(async (event) => {
     INSERT INTO shopping_cart_items 
     (id, cart_id, ingredient_type_id, store_product_id, quantity, unit, price_per_unit, total_price, is_resolved, is_optional, notes)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, false, $9)
-  `, [id, cartId, ingredientTypeId, storeProductId, quantity, unit || 'g', actualPricePerUnit, totalPrice, notes || null])
+  `, [id, cartId, ingredientTypeId, storeProductId, quantity, cartUnit, pricePerUnit, totalPrice, notes || null])
 
   // Update cart total
-  await execute(`
-    UPDATE shopping_carts 
-    SET total_price = (
-      SELECT COALESCE(SUM(total_price), 0) FROM shopping_cart_items WHERE cart_id = $1
-    ), updated_at = $2
-    WHERE id = $1
-  `, [cartId, now])
+  await recalculateCartTotal(cartId)
 
-  // Create mapping for future use
+  // Spara valet som default-mappning för framtida varukorgar. En
+  // (ingrediens, butik, produkt) får bara finnas en gång - annars växte
+  // product_mappings för varje varukorg som sparades.
+  await execute(`
+    UPDATE product_mappings
+    SET is_default = false, updated_at = $1
+    WHERE ingredient_type_id = $2 AND store_id = $3
+  `, [now, ingredientTypeId, storeId])
+
   await execute(`
     INSERT INTO product_mappings (id, ingredient_type_id, store_id, store_product_id, is_default, priority, created_at, updated_at)
     VALUES ($1, $2, $3, $4, true, 0, $5, $5)
-    ON CONFLICT DO NOTHING
+    ON CONFLICT (ingredient_type_id, store_id, store_product_id) DO UPDATE SET
+      is_default = true,
+      updated_at = EXCLUDED.updated_at
   `, [randomUUID(), ingredientTypeId, storeId, storeProductId, now])
 
   return {
@@ -89,8 +105,8 @@ export default defineEventHandler(async (event) => {
     storeProductName: product.name,
     brand: product.brand,
     quantity,
-    unit,
-    pricePerUnit: actualPricePerUnit,
+    unit: cartUnit,
+    pricePerUnit,
     totalPrice,
     isResolved: true
   }

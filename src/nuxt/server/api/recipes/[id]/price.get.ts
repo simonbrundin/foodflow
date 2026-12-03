@@ -1,4 +1,5 @@
-import { query, mapRecipe } from '~/server/utils/db'
+import { query } from '~/server/utils/db'
+import { mapRecipe } from '~/server/utils/mappers'
 import { calculateIngredientPrice } from '~/server/utils/cart-helpers'
 
 export default defineEventHandler(async (event) => {
@@ -6,7 +7,6 @@ export default defineEventHandler(async (event) => {
   const queryParams = getQuery(event)
 
   const storeId = queryParams.storeId as string | undefined
-  const requestedServings = Number(queryParams.servings) || 1
 
   if (!id) {
     throw createError({
@@ -29,6 +29,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const recipe = mapRecipe(recipes[0] as Record<string, unknown>)
+
+  // Default till receptets egna portioner; tidigare blev 1 portion standard,
+  // vilket gjorde totalPrice till priset för en fjärdedels recept.
+  const requestedServings = Number(queryParams.servings) || recipe.servings || 1
 
   // Get all ingredient type IDs from the recipe
   const ingredientTypeIds = recipe.ingredients

@@ -1,5 +1,5 @@
-import { query, queryOne } from './db'
-import type { Recipe, RecipeIngredient } from './types'
+import { execute, query, queryOne } from './db'
+import type { Recipe, RecipeIngredient } from '#shared/types'
 
 /**
  * Unit conversion multipliers to grams
@@ -9,6 +9,7 @@ const UNIT_TO_GRAMS: Record<string, number> = {
   g: 1,
   kg: 1000,
   ml: 1,
+  dl: 100,
   l: 1000,
   krm: 1,
   tsk: 5,
@@ -119,6 +120,41 @@ export function calculateIngredientPrice(
   // Price per gram from product
   const pricePerGram = product.pricePerKg / 1000
   return pricePerGram * gramsNeeded
+}
+
+/**
+ * Pris för en varukorgsrad, beräknat på samma sätt som i varukorgs-
+ * genereringen. Klientens eventuella pris får aldrig styra totalsumman.
+ */
+export function calculateCartItemPricing(
+  quantity: number,
+  unit: string,
+  product: MappedStoreProduct
+): { pricePerUnit: number, totalPrice: number } {
+  const totalPrice = roundPrice(calculateIngredientPrice(quantity, unit, product))
+
+  return {
+    pricePerUnit: quantity > 0 ? totalPrice / quantity : 0,
+    totalPrice
+  }
+}
+
+function roundPrice(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+/**
+ * Räkna om varukorgens total från raderna. Anropas efter varje ändring av
+ * en rad - annars stannar total_price på det gamla värdet när en rad tas bort.
+ */
+export async function recalculateCartTotal(cartId: string): Promise<void> {
+  await execute(`
+    UPDATE shopping_carts
+    SET total_price = (
+      SELECT COALESCE(SUM(total_price), 0) FROM shopping_cart_items WHERE cart_id = $1
+    ), updated_at = NOW()
+    WHERE id = $1
+  `, [cartId])
 }
 
 /**
