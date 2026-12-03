@@ -11,6 +11,9 @@
  *
  * I utvecklingsläge hoppas kontrollen över, precis som i klientmiddlewaren.
  */
+import { defineEventHandler } from 'h3'
+import { requireUserSession } from '#imports'
+
 const PUBLIC_PREFIXES = ['/api/auth/', '/api/_auth/']
 
 // POST-rutter som inte ändrar något - sökningarna används av den publika
