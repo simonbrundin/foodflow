@@ -23,6 +23,9 @@ def require_tool(tool, msg=None):
 # Configuration
 # ==================================================================
 
+# Roten för den checkout Tilt körs från (fungerar även i git-worktrees).
+REPO_ROOT = str(local('git rev-parse --show-toplevel')).strip()
+
 # Detect Kind context
 current_context = str(k8s_context()).lower()
 is_kind = 'kind' in current_context and 'foodflow' in current_context
@@ -50,19 +53,17 @@ if is_kind:
         context = '../../src/nuxt',
         dockerfile = '../../src/nuxt/Dockerfile.dev',
         only = [
-            'app', 'server', 'pages', 'components', 'composables', 'utils',
-            'nuxt.config.ts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
+            'app', 'server', 'shared',
+            'nuxt.config.ts', 'tsconfig.json', 'package.json',
+            'pnpm-lock.yaml', 'pnpm-workspace.yaml',
         ],
         live_update = [
             fall_back_on('../../src/nuxt/nuxt.config.ts'),
             fall_back_on('../../src/nuxt/package.json'),
             sync('../../src/nuxt/app', '/app/app'),
             sync('../../src/nuxt/server', '/app/server'),
-            sync('../../src/nuxt/pages', '/app/pages'),
-            sync('../../src/nuxt/components', '/app/components'),
-            sync('../../src/nuxt/composables', '/app/composables'),
-            sync('../../src/nuxt/utils', '/app/utils'),
-            run('bun install', trigger=['../../src/nuxt/package.json', '../../src/nuxt/pnpm-lock.yaml']),
+            sync('../../src/nuxt/shared', '/app/shared'),
+            run('pnpm install --frozen-lockfile', trigger=['../../src/nuxt/package.json', '../../src/nuxt/pnpm-lock.yaml']),
         ],
     )
 
@@ -147,8 +148,8 @@ else:
             done
             docker exec foodflow-dev-postgres psql -U postgres -c 'DROP DATABASE IF EXISTS foodflow;' 2>/dev/null || true
             docker exec foodflow-dev-postgres psql -U postgres -c 'CREATE DATABASE foodflow;'
-            docker exec -i foodflow-dev-postgres psql -U postgres -d foodflow < /home/simon/repos/foodflow/environments/dev/db/schema.sql
-        """],
+            docker exec -i foodflow-dev-postgres psql -U postgres -d foodflow < %s/environments/dev/db/schema.sql
+        """ % REPO_ROOT],
         labels = ['database'],
         resource_deps = ['network'],
         auto_init = True,
@@ -176,9 +177,9 @@ else:
             docker run -d --name pgadmin --network foodflow-net -p 3502:80 \\
                 -e PGADMIN_DEFAULT_EMAIL=admin@pg.app -e PGADMIN_DEFAULT_PASSWORD=admin@pg.app \\
                 -v pgadmin_data:/var/lib/pgadmin \\
-                -v /home/simon/repos/foodflow/environments/dev/pgadmin-servers.json:/pgadmin4/servers.json:ro \\
+                -v %s/environments/dev/pgadmin-servers.json:/pgadmin4/servers.json:ro \\
                 dpage/pgadmin4:latest
-        """],
+        """ % REPO_ROOT],
         labels = ['database'],
         resource_deps = ['postgres'],
         auto_init = True,
@@ -188,11 +189,11 @@ else:
     local_resource(
         "schema-server",
         cmd = ["sh", "-c", """
-            python3 /home/simon/repos/foodflow/environments/dev/scripts/gen-view.py
+            python3 %s/environments/dev/scripts/gen-view.py
             docker rm -f schema-server 2>/dev/null || true
             docker run -d --name schema-server --network foodflow-net -p 8080:80 \\
-                -v /home/simon/repos/foodflow/environments/dev/db:/usr/share/nginx/html:ro nginx:alpine
-        """],
+                -v %s/environments/dev/db:/usr/share/nginx/html:ro nginx:alpine
+        """ % (REPO_ROOT, REPO_ROOT)],
         labels = ['tools'],
         auto_init = True,
     )
@@ -212,14 +213,16 @@ else:
     local_resource(
         "Nuxt",
         cmd = ["sh", "-c",
-            "set -a; . /home/simon/repos/foodflow/environments/dev/.env; set +a; " +
+            "[ -f %s/environments/dev/.env ] && { set -a; . %s/environments/dev/.env; set +a; }; " % (REPO_ROOT, REPO_ROOT) +
             "docker rm -f foodflow-nuxt 2>/dev/null || true; " +
             "docker run -d --name foodflow-nuxt --network foodflow-net -p 3500:3000 " +
-            "-v /home/simon/repos/foodflow/src/nuxt:/app -w /app " +
+            "-v %s/src/nuxt:/app -w /app " % REPO_ROOT +
             "-e PGHOST=foodflow-dev-postgres -e PGPORT=5432 -e PGDATABASE=foodflow " +
             "-e PGUSER=postgres -e PGPASSWORD=postgres " +
             "-e HOST=0.0.0.0 -e PORT=3000 " +
-            "oven/bun:1 bun dev --port 3000 --host 0.0.0.0"
+            "node:24-alpine sh -c 'npm i -g pnpm@12.5.1 >/dev/null 2>&1 && " +
+            "pnpm install --frozen-lockfile >/dev/null 2>&1; " +
+            "pnpm dev --host 0.0.0.0 --port 3000'"
         ],
         labels = ['frontend'],
         resource_deps = ['postgres'],

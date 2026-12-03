@@ -1,39 +1,29 @@
-# Development Dockerfile for Kubernetes API
-FROM node:20-alpine
+# Development image for Tilt/kind.
+#
+# Kör Nuxt i dev-läge (inte en produktionsbuild) så att Tilts live_update
+# faktiskt slår igenom. Den gamla varianten byggde .output och startade med
+# "bun run start", men package.json har inget start-skript - podden kraschade.
+FROM node:24-alpine
 
-# Install tools
 RUN apk add --no-cache curl bash
 
 WORKDIR /app
 
-# Copy package files first for better caching
-COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml* ./
-
-# Install Bun
-RUN curl -fsSL https://bun.sh/install | bash
-ENV PATH="/root/.bun/bin:$PATH"
-
-# Install pnpm (corepack finns inte i Node 25+)
+# Pinna pnpm (corepack finns inte i Node 25+).
 RUN npm install -g pnpm@12.5.1
 
-# Install dependencies
-RUN pnpm install --frozen-lockfile || pnpm install
+# Kopiera bara det som behövs för dependency-hämtning (cache-vänligt)
+COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml* ./
+RUN pnpm install --frozen-lockfile
 
-# Copy source code
+# Resten synkas av Tilt (live_update), men kopieras för ett körbart image.
 COPY . .
 
-# Disable telemetry
 ENV NUXT_TELEMETRY_DISABLED=1
-ENV TYPESCRIPT_CHECKER=0
-ENV NUXT_TYPESCRIPT_CHECKER=0
-
-# Build the app (skip type checking)
-RUN pnpm run build --no-TypeScript || pnpm run build
-
-# Environment variables
 ENV HOST=0.0.0.0
-ENV PORT=8080
-ENV NODE_ENV=development
+ENV PORT=3000
 
-# Start production server
-CMD ["bun", "run", "start"]
+EXPOSE 3000
+
+# PORT används av API-podden (8080); app-podden kör 3000.
+CMD ["sh", "-c", "pnpm dev --host 0.0.0.0 --port ${PORT:-3000}"]

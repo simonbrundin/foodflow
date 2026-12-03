@@ -15,9 +15,27 @@ spec:
               value: "http://localhost:3500"
             - name: NUXT_PUBLIC_API_URL
               value: "http://localhost:3500/api"
+            # Kind-klustrets Postgres (patches/postgres-kind.yaml), inte
+            # CNPG-secretet som bara finns i produktion.
+            - name: PGHOST
+              value: "foodflow-db"
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: "foodflow"
+            - name: PGUSER
+              value: "postgres"
+            - name: PGPASSWORD
+              value: "postgres"
+            # Måste vara samma som foodflow-api, annars kan appen inte läsa
+            # sessionscookien som inloggningen sätter.
+            - name: NUXT_SESSION_PASSWORD
+              value: "dev-session-password-change-me-0123456789"
+            # Foodflow-appen i Zitadel har localhost:3500 registrerad.
+            # Client ID är publik (inte en hemlighet).
             - name: NUXT_OAUTH_ZITADEL_CLIENT_ID
-              value: "dev-client-id"
+              value: "392291832744141228"
             - name: NUXT_OAUTH_ZITADEL_DOMAIN
-              value: "dev.zitadel.local"
+              value: "auth.simonbrundin.com"
             - name: NUXT_OAUTH_ZITADEL_REDIRECT_URL
-              value: "http://localhost:3500/auth/callback"
+              value: "http://localhost:3500/api/auth/zitadel"

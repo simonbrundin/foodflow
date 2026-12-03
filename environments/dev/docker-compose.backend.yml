@@ -12,6 +12,8 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      # Schema läggs in vid första starten (annars saknas tabeller).
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -21,10 +23,11 @@ services:
   api:
     build:
       context: ../..
-      dockerfile: environments/dev/Dockerfile.api
+      dockerfile: src/nuxt/Dockerfile.dev
     ports:
       - "8080:8080"
     environment:
+      - NODE_ENV=development
       - PGHOST=postgres
       - PGPORT=5432
       - PGDATABASE=foodflow
@@ -32,6 +35,11 @@ services:
       - PGPASSWORD=postgres
       - PORT=8080
       - NUXT_PRESET=node-server
+      - NUXT_PUBLIC_APP_URL=http://localhost:8080
+      - NUXT_SESSION_PASSWORD=dev-session-password-change-me-0123456789
+      - NUXT_OAUTH_ZITADEL_CLIENT_ID=392291832744141228
+      - NUXT_OAUTH_ZITADEL_DOMAIN=auth.simonbrundin.com
+      - NUXT_OAUTH_ZITADEL_REDIRECT_URL=http://localhost:8080/api/auth/zitadel
     depends_on:
       postgres:
         condition: service_healthy
