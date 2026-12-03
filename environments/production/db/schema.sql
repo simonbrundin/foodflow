@@ -187,6 +187,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
 
 CREATE INDEX IF NOT EXISTS idx_recipes_title ON recipes(title);
 CREATE INDEX IF NOT EXISTS idx_recipes_difficulty ON recipes(difficulty);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_recipes_source_url_unique ON recipes(source_url) WHERE source_url IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_week_plans_year_week_unique ON week_plans(year, week_number);
 CREATE INDEX IF NOT EXISTS idx_product_mappings_ingredient ON product_mappings(ingredient_type_id);
 CREATE INDEX IF NOT EXISTS idx_product_mappings_store ON product_mappings(store_id);
