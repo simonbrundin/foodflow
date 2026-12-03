@@ -10,3 +10,15 @@ spec:
           # Uppdateras av CI (samma bild som foodflow-app, se
           # .github/workflows/commit.yaml)
           image: ghcr.io/simonbrundin/foodflow@sha256:48b32c01aea8c81321414fcf4aa882027e335c6d494e32195b5c9d31fa6f33b7
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: NUXT_PUBLIC_APP_URL
+              value: "https://foodflow.simonbrundin.com"
+            # Krävs av nuxt-auth-utils för att kunna sätta sessionscookien
+            # vid OAuth-callbacken. Samma värde som foodflow-app använder.
+            - name: NUXT_SESSION_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: foodflow-app-secrets
+                  key: NUXT_SESSION_PASSWORD

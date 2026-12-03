@@ -16,3 +16,32 @@ spec:
               value: "https://foodflow.simonbrundin.com"
             - name: NUXT_PUBLIC_API_URL
               value: "https://foodflow.simonbrundin.com/api"
+            # SSR gör egna interna /api-anrop som stannar i den här podden.
+            # Utan DB-anslutning blev de ECONNREFUSED mot localhost:5432 och
+            # sidorna renderades tomma tills klienten hydrerat.
+            - name: PGHOST
+              valueFrom:
+                secretKeyRef:
+                  name: foodflow-db-user
+                  key: host
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: "foodflow"
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: foodflow-db-user
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: foodflow-db-user
+                  key: password
+            # Samma nyckel som foodflow-api: annars kan appen inte läsa den
+            # sessionscookie som inloggningen sätter ("Empty password").
+            - name: NUXT_SESSION_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: foodflow-app-secrets
+                  key: NUXT_SESSION_PASSWORD
