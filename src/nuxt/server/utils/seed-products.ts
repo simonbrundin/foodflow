@@ -53,7 +53,20 @@ const PRODUCTS: SeedProduct[] = [
   { name: 'ICA Jasminris', brand: 'ICA', category: 'Ris', price: 32.90, unit: '1kg', pricePerKg: 32.90, storeName: 'ICA' },
   { name: 'Körsbärstomater', brand: null, category: 'Grönsaker', price: 32.90, unit: '500g', pricePerKg: 65.80, storeName: 'ICA' },
   { name: 'ICA Kycklingfilé', brand: 'ICA', category: 'Fågel', price: 64.90, unit: '400g', pricePerKg: 162.25, storeName: 'ICA' },
-  { name: 'Avokado 4-pack', brand: null, category: 'Grönsaker', price: 44.90, unit: '4st', pricePerKg: 112.25, storeName: 'ICA' }
+  { name: 'Avokado 4-pack', brand: null, category: 'Grönsaker', price: 44.90, unit: '4st', pricePerKg: 112.25, storeName: 'ICA' },
+
+  // Coop - butiken fanns med i seedningen men hade inga produkter, så den
+  // blev förvald butik i varukorgsgeneratorn med tom sökning som följd.
+  { name: 'Coop Mjölk 3%', brand: 'Coop', category: 'Mejeri', price: 14.50, unit: '1L', pricePerKg: 14.50, storeName: 'Coop' },
+  { name: 'Coop Ägg 10-pack', brand: 'Coop', category: 'Ägg', price: 41.90, unit: '10st', pricePerKg: 83.80, storeName: 'Coop' },
+  { name: 'Coop Pasta Spaghetti', brand: 'Coop', category: 'Pasta', price: 18.90, unit: '400g', pricePerKg: 47.25, storeName: 'Coop' },
+  { name: 'Coop Jasminris', brand: 'Coop', category: 'Ris', price: 31.90, unit: '1kg', pricePerKg: 31.90, storeName: 'Coop' },
+  { name: 'Körsbärstomater', brand: null, category: 'Grönsaker', price: 31.90, unit: '500g', pricePerKg: 63.80, storeName: 'Coop' },
+  { name: 'Gul lök', brand: null, category: 'Grönsaker', price: 18.90, unit: 'kg', pricePerKg: 18.90, storeName: 'Coop' },
+  { name: 'Coop Kycklingfilé', brand: 'Coop', category: 'Fågel', price: 62.90, unit: '400g', pricePerKg: 157.25, storeName: 'Coop' },
+  { name: 'Coop Olivolja', brand: 'Coop', category: 'Olja', price: 47.90, unit: '500ml', pricePerKg: 95.80, storeName: 'Coop' },
+  { name: 'Coop Parmesan', brand: 'Coop', category: 'Mejeri', price: 67.90, unit: '400g', pricePerKg: 169.75, storeName: 'Coop' },
+  { name: 'Avokado 4-pack', brand: null, category: 'Grönsaker', price: 42.90, unit: '4st', pricePerKg: 107.25, storeName: 'Coop' }
 ]
 
 export async function seedProducts(): Promise<void> {
@@ -61,7 +74,7 @@ export async function seedProducts(): Promise<void> {
 
   const now = new Date().toISOString()
 
-  // Get store name -> UUID map
+  // Butiksnamn -> UUID
   const stores = await query<{ id: string, name: string }>('SELECT id, name FROM stores')
   const storeMap = new Map(stores.map(s => [s.name, s.id]))
 
