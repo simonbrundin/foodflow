@@ -16,7 +16,9 @@ export default defineEventHandler(async (event) => {
   let paramIndex = 1
 
   if (search) {
-    sql += ` AND (title ILIKE $${paramIndex} OR description ILIKE $${paramIndex})`
+    // Sök även i tags, så att t.ex. "hello-fresh" hittar importerade recept
+    // utan att man måste använda en separat taggfiltrering.
+    sql += ` AND (title ILIKE $${paramIndex} OR description ILIKE $${paramIndex} OR tags ILIKE $${paramIndex})`
     params.push(`%${search}%`)
     paramIndex++
   }

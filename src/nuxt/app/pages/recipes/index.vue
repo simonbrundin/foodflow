@@ -55,6 +55,15 @@ function toggleDifficulty(d: string) {
   }
 }
 
+function toggleTag(tag: string) {
+  const idx = filters.tags.indexOf(tag)
+  if (idx === -1) {
+    filters.tags.push(tag)
+  } else {
+    filters.tags.splice(idx, 1)
+  }
+}
+
 function clearFilters() {
   search.value = ''
   filters.difficulty = []
@@ -155,6 +164,25 @@ async function handleRecipeSaved(recipeId: string) {
                   {{ d === 'easy' ? 'Lätt' : d === 'medium' ? 'Medel' : 'Svår' }}
                 </button>
               </div>
+            </div>
+
+            <!-- Källa: Hello Fresh -->
+            <div>
+              <p class="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-400">
+                Källa
+              </p>
+              <button
+                type="button"
+                :aria-pressed="filters.tags.includes('hello-fresh')"
+                class="inline-flex h-9 items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold transition"
+                :class="filters.tags.includes('hello-fresh')
+                  ? 'border-emerald-300/40 bg-emerald-300/15 text-emerald-100 shadow-[0_0_18px_-8px_rgba(110,231,183,0.8)]'
+                  : 'border-slate-700/80 bg-slate-950/25 text-slate-300 hover:border-emerald-300/30 hover:bg-emerald-300/10 hover:text-emerald-100'"
+                @click="toggleTag('hello-fresh')"
+              >
+                <span class="h-2 w-2 rounded-full bg-rose-300" />
+                Hello Fresh
+              </button>
             </div>
 
             <!-- Max Time -->
