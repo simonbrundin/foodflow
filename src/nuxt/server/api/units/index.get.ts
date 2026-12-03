@@ -1,4 +1,5 @@
-import { query, mapUnit } from '~/server/utils/db'
+import { query } from '~/server/utils/db'
+import { mapUnit } from '~/server/utils/mappers'
 
 export default defineEventHandler(async () => {
   const rows = await query<Record<string, unknown>>(`

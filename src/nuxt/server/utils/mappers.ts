@@ -11,7 +11,7 @@ import type {
   ProductMapping,
   IngredientConversion,
   Unit
-} from './types'
+} from '#shared/types'
 
 // ============================================
 // JSON field parser helper

@@ -1,4 +1,5 @@
-import { query, queryOne, mapWeekPlan, mapWeekPlanRecipe } from '~/server/utils/db'
+import { query, queryOne } from '~/server/utils/db'
+import { mapWeekPlan, mapWeekPlanRecipe } from '~/server/utils/mappers'
 import { randomUUID } from 'crypto'
 
 /**

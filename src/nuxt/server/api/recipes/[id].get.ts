@@ -1,4 +1,5 @@
-import { queryOne, mapRecipe } from '~/server/utils/db'
+import { queryOne } from '~/server/utils/db'
+import { mapRecipe } from '~/server/utils/mappers'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')

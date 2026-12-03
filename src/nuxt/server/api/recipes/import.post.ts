@@ -1,3 +1,4 @@
+import { createError, defineEventHandler, readBody } from 'h3'
 import { query } from '~/server/utils/db'
 import { parseRecipeFromUrl, matchIngredientsToTypes } from '~/server/utils/recipe-parser'
 
@@ -51,8 +52,9 @@ export default defineEventHandler(async (event) => {
     parsedRecipe.confidence = parsedRecipe.confidence * matchRate
 
     // Add warnings for unmatched ingredients
+    parsedRecipe.warnings = parsedRecipe.warnings ?? []
     for (const ing of parsedRecipe.ingredients) {
-      if (!matches.has(ing.rawText)) {
+      if (!matches.has(ing.rawText ?? '')) {
         parsedRecipe.warnings.push(`Could not match: ${ing.rawText}`)
       }
     }

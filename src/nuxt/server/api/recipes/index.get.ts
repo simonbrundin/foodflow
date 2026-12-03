@@ -1,4 +1,5 @@
-import { query, mapRecipe } from '~/server/utils/db'
+import { query } from '~/server/utils/db'
+import { mapRecipe } from '~/server/utils/mappers'
 
 export default defineEventHandler(async (event) => {
   const queryParams = getQuery(event)
