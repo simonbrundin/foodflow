@@ -70,16 +70,6 @@ async function removeItem(itemId: string) {
           Från {{ cart.storeName }}
         </p>
       </div>
-      <UButton
-        variant="outline"
-        size="sm"
-      >
-        <UIcon
-          name="i-lucide-edit"
-          class="mr-2 h-4 w-4"
-        />
-        Redigera
-      </UButton>
     </div>
 
     <!-- Loading -->

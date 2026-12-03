@@ -10,6 +10,12 @@ interface StoreRow {
   name: string
 }
 
+interface ExistingCartRow {
+  id: string
+  status: string
+  created_at: string
+}
+
 export default defineEventHandler(async (event) => {
   const body = await readBody<CreateCartRequest>(event)
 
@@ -28,8 +34,38 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Store not found' })
   }
 
-  const id = randomUUID()
   const now = new Date().toISOString()
+
+  // Återanvänd den befintliga draften för samma vecka/butik i stället för att
+  // skapa en ny varje gång "spara varukorg" körs. Annars ackumulerades gamla
+  // drafts, och /api/cart visar bara den senaste.
+  const existing = await queryOne<ExistingCartRow>(
+    `SELECT id, status, created_at FROM shopping_carts
+     WHERE week_plan_id = $1 AND store_id = $2 AND status = 'draft'
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [weekPlanId, storeId]
+  )
+
+  if (existing) {
+    await execute('DELETE FROM shopping_cart_items WHERE cart_id = $1', [existing.id])
+    await execute(
+      'UPDATE shopping_carts SET total_price = 0, updated_at = $1 WHERE id = $2',
+      [now, existing.id]
+    )
+
+    return {
+      id: existing.id,
+      weekPlanId,
+      storeId,
+      storeName: store.name,
+      status: existing.status,
+      totalPrice: 0,
+      createdAt: existing.created_at
+    }
+  }
+
+  const id = randomUUID()
 
   await execute(`
     INSERT INTO shopping_carts (id, week_plan_id, store_id, status, total_price, created_at, updated_at)

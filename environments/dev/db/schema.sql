@@ -188,4 +188,5 @@ CREATE INDEX IF NOT EXISTS idx_product_mappings_ingredient ON product_mappings(i
 CREATE INDEX IF NOT EXISTS idx_product_mappings_store ON product_mappings(store_id);
 CREATE INDEX IF NOT EXISTS idx_store_products_name ON store_products(name);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_store_products_store_name_unit ON store_products(store_id, name, unit);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_product_mappings_unique ON product_mappings(ingredient_type_id, store_id, store_product_id);
 CREATE INDEX IF NOT EXISTS idx_ingredient_conversions_ingredient ON ingredient_conversions(ingredient_type_id);
