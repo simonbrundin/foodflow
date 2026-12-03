@@ -1,5 +1,5 @@
 ---
-status: idea
+status: implemented
 priority: medium
 tags: [import, scraping, recipes]
 created: 2026-01-13

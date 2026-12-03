@@ -1,5 +1,5 @@
 ---
-status: idea
+status: implemented
 priority: high
 tags: [core, mapping, stores]
 created: 2026-01-13

@@ -312,7 +312,7 @@ interface ShoppingCartItem {
 
 - **Framework**: Nuxt 4
 - **UI**: Nuxt UI 4, Tailwind CSS 4
-- **Database**: SQLite med Drizzle ORM
+- **Database**: PostgreSQL (node-postgres/`pg`); schemat ägs av Atlas i Kubernetes
 - **Icons**: Lucide
 - **State**: Pinia
 - **Testing**: Vitest

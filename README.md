@@ -133,7 +133,6 @@ pnpm dev          # Start development server
 pnpm build        # Build for production
 pnpm preview      # Preview production build
 pnpm typecheck    # Run TypeScript checks
-pnpm lint         # Run ESLint
 pnpm test         # Run tests
 ```
 

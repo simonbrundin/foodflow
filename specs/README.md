@@ -12,6 +12,9 @@
 - [product-mapping](product-mapping.md) - Produktmappning
 - [shopping-cart](shopping-cart.md) - Varukorg
 - [recipe-import](recipe-import.md) - Receptimport från externa källor
+- [ingredient-conversions](ingredient-conversions.md) - Ingrediens-konverteringar
+- [custom-units-per-recipe](custom-units-per-recipe.md) - Egna enheter per recept
+- [zitadel-auth](zitadel-auth.md) - Zitadel-inloggning
 <!-- /index -->
 
 ## Mappstruktur
@@ -22,21 +25,27 @@ specs/
 ├── done/               # Implementerade specs (arkiv)
 ├── project-overview.md # Övergripande översikt
 ├── recipe-database.md  # Receptdatabas
-├── week-planning.md   # Vecksplanering
+├── week-planning.md    # Vecksplanering
 ├── store-integration.md # Butiksintegration
-├── product-mapping.md # Produktmappning
+├── product-mapping.md  # Produktmappning
 ├── shopping-cart.md    # Varukorg
-└── recipe-import.md    # Receptimport
+├── recipe-import.md    # Receptimport
+├── ingredient-conversions.md   # Enhetskonverteringar
+├── custom-units-per-recipe.md  # Enheter per recept
+└── zitadel-auth.md     # Inloggning
 ```
 
 ## Status-översikt
 
-| Spec | Status |
-|------|--------|
-| project-overview | in-progress |
-| recipe-database | idea |
-| week-planning | idea |
-| store-integration | idea |
-| product-mapping | idea |
-| shopping-cart | idea |
-| recipe-import | idea |
+| Spec | Status | Kommentar |
+|------|--------|-----------|
+| project-overview | in-progress | Arkitekturen är byggd; P1/P2 kvar enligt wikin |
+| recipe-database | implemented | CRUD, sökning, filtrering, prisberäkning |
+| week-planning | implemented | Veckoplan med dag/måltid/person, ISO-veckor |
+| store-integration | in-progress | Butiker och produkter seedas och söks; ingen scraping |
+| product-mapping | implemented | Mappning per ingrediens/butik, sparas vid varukorgsköp |
+| shopping-cart | implemented | Generera från veckoplan, kvantiteter, priser |
+| recipe-import | implemented | URL-import (JSON-LD) och AI-import |
+| ingredient-conversions | implemented | dl/msk/tsk → gram per ingrediens |
+| custom-units-per-recipe | implemented | Enheter per ingrediensrad |
+| zitadel-auth | implemented | OAuth 2.0 + PKCE, kräver config i respektive miljö |
