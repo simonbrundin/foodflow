@@ -320,7 +320,7 @@ async function fetchWithRetry(url, attempt = 1) {
         'Accept': 'text/html,application/xhtml+xml',
         'Accept-Language': 'sv-SE,sv;q=0.9,en;q=0.5'
       },
-      signal: AbortSignal.timeout(30000)
+      signal: AbortSignal.timeout(60000)
     })
     if (response.status === 429 || response.status >= 500) {
       throw new Error(`HTTP ${response.status}`)
@@ -409,12 +409,24 @@ async function main() {
         return await client.query(sql, params)
       } catch (error) {
         if (!isConnectionError(error)) throw error
-        console.error(`DB-fel (${error.message}), återansluter...`)
-        try { await client?.end() } catch {}
-        client = null
-        await sleep(1000)
-        await connectDb()
-        return await client.query(sql, params)
+
+        // Port-forward kan startas om mitt i en körning. Försök igen en stund
+        // innan raden räknas som misslyckad.
+        let lastError = error
+        for (let attempt = 1; attempt <= 10; attempt++) {
+          console.error(`DB-fel (${lastError.message}), återansluter (${attempt}/10)...`)
+          try { await client?.end() } catch {}
+          client = null
+          await sleep(2000)
+          try {
+            await connectDb()
+            return await client.query(sql, params)
+          } catch (retryError) {
+            if (!isConnectionError(retryError)) throw retryError
+            lastError = retryError
+          }
+        }
+        throw lastError
       }
     })
     queue = run.then(() => {}, () => {})
@@ -568,12 +580,16 @@ async function main() {
 
     let recipe = await loadCached(entry.url)
 
+    // Cachade nätverksfel (timeout/5xx) är inte permanenta - försök igen.
+    // Bara "no-recipe" (sidan saknar JSON-LD) är ett bestående svar.
+    if (recipe?.error && recipe.error !== 'no-recipe') recipe = null
+
     if (!recipe) {
       await sleep(REQUEST_DELAY_MS + Math.floor(Math.random() * 150))
       const result = await fetchWithRetry(entry.url)
       if (result.error) {
         stats.failed++
-        await saveCached(entry.url, { error: result.error })
+        console.error(`Hämtning misslyckades för ${entry.url}: ${result.error}`)
         return
       }
 
