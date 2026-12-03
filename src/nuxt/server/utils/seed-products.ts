@@ -75,13 +75,18 @@ export async function seedProducts(): Promise<void> {
     }
 
     const id = randomUUID()
-    await execute(
+    // Idempotent: seedningen körs vid varje poddstart, så samma produkt får
+    // inte läggas till igen. Den unika nyckeln (store_id, name, unit) finns i
+    // schemat; utan den blev varje omstart en ny uppsättning kopior.
+    const result = await execute(
       `INSERT INTO store_products (id, store_id, name, brand, category, price, unit, price_per_kg, in_stock, is_available, last_updated)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, true, $9)
-       ON CONFLICT DO NOTHING`,
+       ON CONFLICT (store_id, name, unit) DO NOTHING`,
       [id, storeId, product.name, product.brand, product.category, product.price, product.unit, product.pricePerKg, now]
     )
-    insertedCount++
+    if (result.rowCount > 0) {
+      insertedCount++
+    }
   }
 
   if (insertedCount > 0) {

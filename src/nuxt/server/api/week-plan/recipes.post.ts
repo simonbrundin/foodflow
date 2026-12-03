@@ -7,11 +7,14 @@ export default defineEventHandler(async (event) => {
   const { weekPlanId: bodyWeekPlanId, recipeId, servings = 4, dayOfWeek, mealType, person, notes } = body
   let weekPlanId = bodyWeekPlanId
 
-  // If no weekPlanId provided, get the current week plan
+  // Om ingen weekPlanId skickas: använd samma vecka som /api/week-plan/current
+  // (ISO-vecka + ISO-veckoår). Tidigare matchades bara week_number, vilket
+  // kunde välja en plan från fel år - eller en dubblett.
   if (!weekPlanId) {
     const currentWeek = await query(
       `SELECT id FROM week_plans
        WHERE week_number = date_part('week', CURRENT_DATE)
+         AND year = date_part('isoyear', CURRENT_DATE)
        ORDER BY year DESC
        LIMIT 1`
     )

@@ -1,10 +1,21 @@
 import { query, queryOne, mapWeekPlan, mapWeekPlanRecipe } from '~/server/utils/db'
 import { randomUUID } from 'crypto'
 
-function getWeekNumber(date: Date): number {
-  const startOfYear = new Date(date.getFullYear(), 0, 1)
-  const pastDaysOfYear = (date.getTime() - startOfYear.getTime()) / 86400000
-  return Math.ceil((pastDaysOfYear + startOfYear.getDay() + 1) / 7)
+/**
+ * ISO 8601-vecka och veckoår.
+ *
+ * Måste räknas likadant här som i Postgres (date_part('isoyear') och
+ * date_part('week')), annars pekar "aktuell vecka" på olika planer i olika
+ * lager - runt årsskiftet blev vecka 53/2026 i stället vecka 1/2027.
+ */
+function getIsoWeek(date: Date): { week: number, year: number } {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+  const day = d.getUTCDay() || 7
+  d.setUTCDate(d.getUTCDate() + 4 - day)
+  const isoYear = d.getUTCFullYear()
+  const yearStart = new Date(Date.UTC(isoYear, 0, 1))
+  const week = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7)
+  return { week, year: isoYear }
 }
 
 function getMonday(date: Date): Date {
@@ -29,8 +40,7 @@ export default defineEventHandler(async () => {
   const endDate = new Date(startDate)
   endDate.setDate(endDate.getDate() + 7)
 
-  const weekNumber = getWeekNumber(today)
-  const year = today.getFullYear()
+  const { week: weekNumber, year } = getIsoWeek(today)
 
   // Try to find existing plan for this week
   let weekPlan = await queryOne(
@@ -46,11 +56,17 @@ export default defineEventHandler(async () => {
 
     await query(
       `INSERT INTO week_plans (id, name, week_number, year, start_date, end_date, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+       ON CONFLICT (year, week_number) DO NOTHING`,
       [id, `Vecka ${weekNumber}, ${year}`, weekNumber, year, monday, sunday, now]
     )
 
-    weekPlan = await queryOne('SELECT * FROM week_plans WHERE id = $1', [id])
+    // Två samtidiga requests kan ha skapat planen; ON CONFLICT lämnar då den
+    // befintliga raden och vi hämtar den i stället för vårt eget id.
+    weekPlan = await queryOne(
+      'SELECT * FROM week_plans WHERE week_number = $1 AND year = $2',
+      [weekNumber, year]
+    )
   }
 
   if (!weekPlan) {
