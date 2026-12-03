@@ -9,7 +9,7 @@ spec:
         - name: api
           # Uppdateras av CI (samma bild som foodflow-app, se
           # .github/workflows/commit.yaml)
-          image: ghcr.io/simonbrundin/foodflow@sha256:52ecbfa50675f98507b1f2129eddc465138289c7e5d9a6f0214f874492fc9e17
+          image: ghcr.io/simonbrundin/foodflow@sha256:2c40ca542010554aa7e81eb5b8ba0266b657b32ebbd7dfd70d55e95d290d8c0d
           env:
             - name: NODE_ENV
               value: "production"
