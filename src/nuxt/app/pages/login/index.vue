@@ -86,15 +86,25 @@ const handleLogout = async () => {
               </p>
             </div>
 
-            <UButton
-              to="/api/auth/zitadel"
-              color="primary"
-              size="lg"
-              block
-              icon="i-lucide-log-in"
+            <!--
+              Inloggningen är en serverrutt (/api/auth/zitadel), inte en Vue-sida.
+              Med <UButton to=...> tog Vue-routern över navigeringen och visade
+              sin 404-sida i stället för att skicka webbläsaren till servern.
+              En riktig <a href> ger full sidladdning, samma lösning som Plan.
+            -->
+            <a
+              href="/api/auth/zitadel"
+              class="block"
             >
-              Fortsätt med Zitadel
-            </UButton>
+              <UButton
+                color="primary"
+                size="lg"
+                block
+                icon="i-lucide-log-in"
+              >
+                Fortsätt med Zitadel
+              </UButton>
+            </a>
 
             <p class="text-xs text-gray-400">
               Din data lagras säkert och delas aldrig med tredje part
