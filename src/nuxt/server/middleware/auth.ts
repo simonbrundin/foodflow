@@ -6,11 +6,19 @@
  * allt som ändrar data (POST/PUT/PATCH/DELETE). Läsning lämnas öppen så att
  * SSR, readiness-proben (/api/settings) och hydration fungerar utan session.
  *
- * Undantag: inloggningsflödet och nuxt-auth-utils egna sessionsrutter.
+ * Undantag: inloggningsflödet, nuxt-auth-utils egna sessionsrutter och de
+ * POST-rutter som bara läser (produkt- och ingredienssökning använder POST).
  *
  * I utvecklingsläge hoppas kontrollen över, precis som i klientmiddlewaren.
  */
 const PUBLIC_PREFIXES = ['/api/auth/', '/api/_auth/']
+
+// POST-rutter som inte ändrar något - sökningarna används av den publika
+// läsningen i UI:t och ska inte kräva session.
+const PUBLIC_POST_PATHS = new Set([
+  '/api/stores/search',
+  '/api/ingredient-types/search'
+])
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
@@ -30,6 +38,10 @@ export default defineEventHandler(async (event) => {
   }
 
   if (SAFE_METHODS.has(event.method)) {
+    return
+  }
+
+  if (PUBLIC_POST_PATHS.has(path)) {
     return
   }
 
