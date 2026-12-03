@@ -216,13 +216,19 @@ else:
             "[ -f %s/environments/dev/.env ] && { set -a; . %s/environments/dev/.env; set +a; }; " % (REPO_ROOT, REPO_ROOT) +
             "docker rm -f foodflow-nuxt 2>/dev/null || true; " +
             "docker run -d --name foodflow-nuxt --network foodflow-net -p 3500:3000 " +
+            "--user $(id -u):$(id -g) -e HOME=/tmp -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 " +
             "-v %s/src/nuxt:/app -w /app " % REPO_ROOT +
             "-e PGHOST=foodflow-dev-postgres -e PGPORT=5432 -e PGDATABASE=foodflow " +
             "-e PGUSER=postgres -e PGPASSWORD=postgres " +
             "-e HOST=0.0.0.0 -e PORT=3000 " +
-            "node:24-alpine sh -c 'npm i -g pnpm@12.5.1 >/dev/null 2>&1 && " +
-            "pnpm install --frozen-lockfile >/dev/null 2>&1; " +
-            "pnpm dev --host 0.0.0.0 --port 3000'"
+            "-e NUXT_PUBLIC_APP_URL=http://localhost:3500 " +
+            "-e NUXT_SESSION_PASSWORD=dev-session-password-change-me-0123456789 " +
+            "-e NUXT_OAUTH_ZITADEL_CLIENT_ID=392291832744141228 " +
+            "-e NUXT_OAUTH_ZITADEL_DOMAIN=auth.simonbrundin.com " +
+            "-e NUXT_OAUTH_ZITADEL_REDIRECT_URL=http://localhost:3500/api/auth/zitadel " +
+            // Ingen pnpm install i containern: den skulle skriva i det host-monterade
+            // node_modules som en annan användare. Kör pnpm install på hosten först.
+            "node:24-alpine sh -c 'corepack pnpm dev --host 0.0.0.0 --port 3000'"
         ],
         labels = ['frontend'],
         resource_deps = ['postgres'],
