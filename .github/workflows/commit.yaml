@@ -69,31 +69,60 @@ jobs:
           persist-credentials: true
           ref: main
 
-      - name: Install yq
-        run: |
-          wget -q https://github.com/mikefarah/yq/releases/download/v4.35.1/yq_linux_amd64 \
-            -O /usr/local/bin/yq && chmod +x /usr/local/bin/yq
-
-      - name: Update deployment image
+      - name: Update App XR images
         env:
           IMAGE: ${{ needs.build-publish-image.outputs.image }}
         run: |
           set -euo pipefail
-          echo "Updating image to: $IMAGE"
-          # Samma bild driver både frontend (foodflow-app) och API:t. Båda
-          # målet måste bumpas, annars ligger API:t kvar på en gammal build -
-          # det var så API:t hamnade två månader efter repot och skapade den
-          # gamla TEXT-scheman vid uppstart.
-          for f in environments/production/patches/deployment.yaml \
-                   environments/production/patches/api-deployment.yaml; do
-            yq -i '.spec.template.spec.containers[0].image = strenv(IMAGE)' "$f"
-            written=$(yq -r '.spec.template.spec.containers[0].image' "$f")
-            if [ -z "$written" ] || [ "$written" = "null" ]; then
-              echo "::error title=Image saknas::yq skrev ingen image till $f"
-              exit 1
-            fi
-            echo "$f -> $written"
-          done
+          echo "Updating App XR images to: $IMAGE"
+          # Samma bild driver både nuxt-app och API-sloten. Båda måste
+          # bumpas, annars ligger API:t kvar på en gammal build.
+          python3 << 'EOF'
+          import os
+          import yaml
+
+          path = "environments/production/app.yaml"
+          image = os.environ["IMAGE"]
+
+          class BlockDumper(yaml.SafeDumper):
+              """Behåller multi-rad-strängar som block-scalar för läsbarhet."""
+
+          def str_presenter(dumper, data):
+              if "\n" in data:
+                  return dumper.represent_scalar(
+                      "tag:yaml.org,2002:str", data, style="|"
+                  )
+              return dumper.represent_scalar("tag:yaml.org,2002:str", data)
+
+          BlockDumper.add_representer(str, str_presenter)
+
+          with open(path, "r") as f:
+              app = yaml.safe_load(f)
+
+          images = app.setdefault("spec", {}).setdefault("images", {})
+          for key in ("nuxt", "api"):
+              images[key] = image
+
+          header = (
+              "# Production App-resurs.\n"
+              "#\n"
+              "# DO NOT EDIT MANUALLY - spec.images uppdateras av "
+              "GitHub Actions\n"
+              "# (.github/workflows/commit.yaml) på varje merge till main.\n\n"
+          )
+
+          with open(path, "w") as f:
+              f.write(header)
+              yaml.dump(
+                  app,
+                  f,
+                  Dumper=BlockDumper,
+                  default_flow_style=False,
+                  sort_keys=False,
+              )
+
+          print(f"✓ Uppdaterade {path} spec.images till {image}")
+          EOF
 
       - name: Create PR
         uses: peter-evans/create-pull-request@v8
@@ -110,5 +139,4 @@ jobs:
             ci
             skip-review
           add-paths: |
-            environments/production/patches/deployment.yaml
-            environments/production/patches/api-deployment.yaml
+            environments/production/app.yaml

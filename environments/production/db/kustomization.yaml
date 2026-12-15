@@ -1,18 +1,14 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-resources:
-  - ../../common/db
-  - db-backup.yaml
+namespace: foodflow
 
 generatorOptions:
   disableNameSuffixHash: true
 
+# Schemat genereras ur schema.sql. AtlasSchema (foodflow-db-schema)
+# skapas av Crossplane-kompositionen och läser foodflow-db-app/uri.
 configMapGenerator:
   - name: foodflow-db-schema
     files:
       - schema.sql=schema.sql
-
-patches:
-  - path: instances-patch.yaml
-  - path: backup-patch.yaml
