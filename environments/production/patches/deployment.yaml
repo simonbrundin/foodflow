@@ -8,7 +8,7 @@ spec:
       containers:
         - name: foodflow-app
           # Updated by CI/CD pipeline
-          image: ghcr.io/simonbrundin/foodflow@sha256:2c40ca542010554aa7e81eb5b8ba0266b657b32ebbd7dfd70d55e95d290d8c0d
+          image: ghcr.io/simonbrundin/foodflow@sha256:5869f396c55a8cfab07639073464275ca1948744505288e2e7ab4b96fa165c07
           env:
             - name: NODE_ENV
               value: "production"
