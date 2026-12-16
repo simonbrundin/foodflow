@@ -44,7 +44,7 @@ specs/
 | week-planning | implemented | Veckoplan med dag/måltid/person, ISO-veckor, navigering, kopiera/radera, drag-and-drop, portioner |
 | store-integration | in-progress | Butiker och produkter seedas och söks; ingen scraping |
 | product-mapping | implemented | Mappning per ingrediens/butik, sparas vid varukorgsköp |
-| shopping-cart | implemented | Generera från veckoplan, kvantiteter, priser |
+| shopping-cart | implemented | Generera från veckoplan, kvantiteter, priser, produktbyte, köpt-markering, export, dubblett-aggregering |
 | recipe-import | implemented | URL-import (JSON-LD) och AI-import |
 | ingredient-conversions | implemented | dl/msk/tsk → gram per ingrediens |
 | custom-units-per-recipe | implemented | Enheter per ingrediensrad |

@@ -404,6 +404,10 @@ async function saveCart() {
       }
     }
 
+    await $fetch(`/api/cart/${cart.id}/aggregate`, {
+      method: 'POST'
+    })
+
     showCartGenerator.value = false
     navigateTo('/cart')
   } catch (error) {

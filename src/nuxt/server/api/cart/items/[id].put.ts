@@ -5,6 +5,8 @@ import { recalculateCartTotal } from '~/server/utils/cart-helpers'
 
 interface CartItemUpdate {
   quantity?: number
+  storeProductId?: string
+  isChecked?: boolean
 }
 
 interface CartItemRow {
@@ -13,9 +15,16 @@ interface CartItemRow {
   quantity: number
   unit: string
   store_product_id: string
+  is_checked: boolean
+}
+
+interface CartStoreRow {
+  store_id: string
 }
 
 interface StoreProductRow {
+  id: string
+  store_id: string
   price: number
   unit: string
   price_per_kg: number
@@ -33,46 +42,78 @@ export default defineEventHandler(async (event) => {
   }
 
   const item = await queryOne<CartItemRow>(
-    'SELECT id, cart_id, quantity, unit, store_product_id FROM shopping_cart_items WHERE id = $1',
+    'SELECT * FROM shopping_cart_items WHERE id = $1',
     [id]
   )
-
   if (!item) {
-    throw createError({ statusCode: 404, message: 'Cart item not found' })
+    throw createError({
+      statusCode: 404,
+      message: 'Cart item not found'
+    })
   }
 
-  const newQuantity = body.quantity ?? item.quantity
+  const cart = await queryOne<CartStoreRow>(
+    'SELECT store_id FROM shopping_carts WHERE id = $1',
+    [item.cart_id]
+  )
+  if (!cart) {
+    throw createError({
+      statusCode: 404,
+      message: 'Cart not found'
+    })
+  }
 
+  const newQuantity = body.quantity !== undefined ? Number(body.quantity) : Number(item.quantity)
   if (newQuantity <= 0) {
     await execute('DELETE FROM shopping_cart_items WHERE id = $1', [id])
     await recalculateCartTotal(item.cart_id)
     return { success: true, deleted: true, id }
   }
 
-  const product = await queryOne<StoreProductRow>(
-    'SELECT price, unit, price_per_kg FROM store_products WHERE id = $1',
-    [item.store_product_id]
-  )
-
-  // Samma beräkning som i generate/add-item. Den gamla koden använde alltid
-  // price_per_kg/1000, vilket gjorde st-enheter ~200 gånger för billiga.
-  const { pricePerUnit, totalPrice } = product
-    ? calculateCartItemPricing(newQuantity, item.unit, {
-        id: item.store_product_id,
-        storeId: '',
-        name: '',
-        price: Number(product.price),
-        unit: product.unit,
-        pricePerKg: Number(product.price_per_kg),
-        inStock: true
+  let storeProductId = item.store_product_id
+  if (body.storeProductId !== undefined) {
+    const candidate = await queryOne<{ id: string }>(
+      'SELECT id FROM store_products WHERE id = $1 AND store_id = $2',
+      [body.storeProductId, cart.store_id]
+    )
+    if (!candidate) {
+      throw createError({
+        statusCode: 400,
+        message: 'Product does not belong to the cart store'
       })
-    : { pricePerUnit: 0, totalPrice: 0 }
+    }
+    storeProductId = candidate.id
+  }
+
+  const product = await queryOne<StoreProductRow>(
+    'SELECT id, store_id, price, unit, price_per_kg FROM store_products WHERE id = $1',
+    [storeProductId]
+  )
+  if (!product) {
+    throw createError({
+      statusCode: 404,
+      message: 'Product not found'
+    })
+  }
+
+  const { pricePerUnit, totalPrice } = calculateCartItemPricing(newQuantity, item.unit, {
+    id: product.id,
+    storeId: product.store_id,
+    name: '',
+    price: Number(product.price),
+    unit: product.unit,
+    pricePerKg: Number(product.price_per_kg),
+    inStock: true
+  })
+
+  const isChecked = body.isChecked === undefined ? Boolean(item.is_checked) : Boolean(body.isChecked)
 
   await execute(
     `UPDATE shopping_cart_items
-     SET quantity = $1, price_per_unit = $2, total_price = $3
-     WHERE id = $4`,
-    [newQuantity, pricePerUnit, totalPrice, id]
+     SET quantity = $1, store_product_id = $2, price_per_unit = $3,
+         total_price = $4, is_checked = $5
+     WHERE id = $6`,
+    [newQuantity, storeProductId, pricePerUnit, totalPrice, isChecked, id]
   )
 
   await recalculateCartTotal(item.cart_id)
@@ -81,7 +122,9 @@ export default defineEventHandler(async (event) => {
     success: true,
     deleted: false,
     id,
+    storeProductId,
     quantity: newQuantity,
+    isChecked,
     pricePerUnit,
     totalPrice
   }

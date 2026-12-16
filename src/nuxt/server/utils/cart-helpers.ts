@@ -1,5 +1,6 @@
 import { execute, query, queryOne } from './db'
-import type { Recipe, RecipeIngredient } from '#shared/types'
+import { mapShoppingCart, mapShoppingCartItem } from './mappers'
+import type { Recipe, RecipeIngredient, ShoppingCart } from '#shared/types'
 
 /**
  * Aggregated ingredient from multiple recipes
@@ -167,4 +168,33 @@ export function findMappedProduct(
   const mapping = mappings.find(m => m.ingredient_type_id === ingredientTypeId)
   if (!mapping) return null
   return products.find(p => p.id === mapping.store_product_id) ?? null
+}
+
+
+export async function getCartById(cartId: string): Promise<ShoppingCart | null> {
+  const cart = await queryOne<Record<string, unknown>>(
+    'SELECT * FROM shopping_carts WHERE id = $1',
+    [cartId]
+  )
+  if (!cart) return null
+
+  const store = await queryOne<{ name: string }>(
+    'SELECT name FROM stores WHERE id = $1',
+    [cart.store_id]
+  )
+
+  const items = await query(`
+    SELECT sci.*, it.name as ingredient_type_name,
+           sp.name as store_product_name, sp.brand
+    FROM shopping_cart_items sci
+    LEFT JOIN ingredient_types it ON sci.ingredient_type_id = it.id
+    LEFT JOIN store_products sp ON sci.store_product_id = sp.id
+    WHERE sci.cart_id = $1
+    ORDER BY sci.id
+  `, [cartId])
+
+  const mappedCart = mapShoppingCart(cart)
+  mappedCart.storeName = store?.name
+  mappedCart.items = items.map(item => mapShoppingCartItem(item as Record<string, unknown>))
+  return mappedCart
 }

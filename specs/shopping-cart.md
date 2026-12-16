@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: implemented
 priority: high
 tags: [core, cart, checkout]
 created: 2026-01-13
@@ -162,9 +162,18 @@ POST   /api/cart/:id/complete                    # Markera som färdig
 
 ## Acceptanskriterier
 
-- [ ] Varukorg genereras från veckoplan
-- [ ] Items kan justeras
-- [ ] Totalpris beräknas korrekt
-- [ ] Export-funktioner fungerar
-- [ ] Produktbyte fungerar
-- [ ] Dubbletter aggregers korrekt
+- [x] Varukorg genereras från veckoplan
+- [x] Items kan justeras
+- [x] Totalpris beräknas korrekt
+- [x] Export-funktioner fungerar
+- [x] Produktbyte fungerar
+- [x] Dubbletter aggregers korrekt
+
+## Anteckningar
+
+- 2026-12-16: Produktbyte (PUT /api/cart/items/:id med storeProductId + UI-modal med produktsök),
+  köpt-markering via is_checked/isChecked, export via GET /api/cart/:id/export?format=text|keep|markdown
+  samt kopiera/ladda ner i UI, dubblett-aggregering via POST /api/cart/:id/aggregate (körs när
+  veckoplanets varukorg sparas) och prisomräkning vid alla ändringar. Verifierat med 92 tester,
+  typecheck, build och röktest mot temporär Postgres (kvantitet, produktbyte, 400 för produkt från
+  annan butik, aggregering till 58 kr, export och SSR /cart).

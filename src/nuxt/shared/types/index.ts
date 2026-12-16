@@ -263,6 +263,7 @@ export interface ShoppingCartItem {
   totalPrice: number
   isResolved: boolean
   isOptional: boolean
+  isChecked: boolean
   notes?: string
 }
 

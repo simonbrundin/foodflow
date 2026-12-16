@@ -172,6 +172,7 @@ CREATE TABLE IF NOT EXISTS shopping_cart_items (
     total_price REAL NOT NULL,
     is_resolved BOOLEAN NOT NULL DEFAULT true,
     is_optional BOOLEAN NOT NULL DEFAULT false,
+    is_checked BOOLEAN NOT NULL DEFAULT false,
     notes TEXT
 );
 

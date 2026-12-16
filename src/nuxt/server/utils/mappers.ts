@@ -120,7 +120,7 @@ export function mapStoreProduct(row: Record<string, unknown>): StoreProduct {
     imageUrl: row.image_url ? String(row.image_url) : undefined,
     productUrl: row.product_url ? String(row.product_url) : undefined,
     inStock: Boolean(row.in_stock),
-    isAvailable: row.is_available !== undefined ? Boolean(row.is_available) : true,
+    isAvailable: row.is_available === undefined ? true : Boolean(row.is_available),
     lastUpdated: row.last_updated ? new Date(String(row.last_updated)) : new Date()
   }
 }
@@ -250,6 +250,7 @@ export function mapShoppingCartItem(row: Record<string, unknown>): ShoppingCartI
     totalPrice: Math.round(Number(row.total_price) * 100) / 100,
     isResolved: Boolean(row.is_resolved),
     isOptional: Boolean(row.is_optional),
+    isChecked: Boolean(row.is_checked),
     notes: row.notes ? String(row.notes) : undefined
   }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ShoppingCart } from '~/types'
+import type { ShoppingCart, ShoppingCartItem, StoreProduct } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
 
 const { data: cart, pending, refresh } = await useFetch<ShoppingCart>('/api/cart')
@@ -29,6 +29,22 @@ onBeforeUnmount(() => {
 
 function formatQuantity(quantity: number): string {
   return Number.isInteger(quantity) ? String(quantity) : quantity.toFixed(1).replace('.', ',')
+}
+
+function exportData() {
+  if (!cart.value) return null
+  return {
+    storeName: cart.value.storeName,
+    totalPrice: cart.value.totalPrice,
+    items: cart.value.items.map(item => ({
+      name: item.storeProductName,
+      brand: item.brand,
+      quantity: item.quantity,
+      unit: item.unit,
+      totalPrice: item.totalPrice,
+      isChecked: item.isChecked
+    }))
+  }
 }
 
 function openStore() {
@@ -108,6 +124,86 @@ async function removeItem(itemId: string) {
     error.value = getErrorMessage(caughtError, 'Kunde inte ta bort vara')
   }
 }
+const showSwapModal = ref(false)
+const swapItem = ref<ShoppingCartItem | null>(null)
+const swapQuery = ref('')
+const swapResults = ref<StoreProduct[]>([])
+const swapLoading = ref(false)
+const swapError = ref<string | null>(null)
+async function downloadList() {
+  const data = exportData()
+  if (!data) return
+  try {
+    const response = await fetch(`/api/cart/${cart.value?.id}/export?format=text`)
+    if (!response.ok) throw new Error('Export failed')
+    const text = await response.text()
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'inkopslista.txt'
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch (caughtError: unknown) {
+    error.value = getErrorMessage(caughtError, 'Kunde inte exportera listan')
+  }
+}
+
+async function toggleChecked(item: ShoppingCartItem) {
+  error.value = null
+  try {
+    await $fetch(`/api/cart/items/${item.id}`, {
+      method: 'PUT',
+      body: { isChecked: !item.isChecked }
+    })
+    await refresh()
+  } catch (caughtError: unknown) {
+    error.value = getErrorMessage(caughtError, 'Kunde inte uppdatera varan')
+  }
+}
+
+function openSwapModal(item: ShoppingCartItem) {
+  swapItem.value = item
+  swapQuery.value = item.ingredientTypeName || ''
+  swapResults.value = []
+  swapError.value = null
+  showSwapModal.value = true
+}
+
+async function searchSwapProducts() {
+  if (!cart.value) return
+  const query = swapQuery.value.trim()
+  if (!query) return
+  swapLoading.value = true
+  swapError.value = null
+  try {
+    swapResults.value = await $fetch<StoreProduct[]>('/api/stores/search', {
+      method: 'POST',
+      body: { storeId: cart.value.storeId, searchQuery: query }
+    })
+  } catch (caughtError: unknown) {
+    swapError.value = getErrorMessage(caughtError, 'Kunde inte söka produkter')
+  } finally {
+    swapLoading.value = false
+  }
+}
+
+async function selectSwapProduct(product: StoreProduct) {
+  if (!swapItem.value) return
+  error.value = null
+  try {
+    await $fetch(`/api/cart/items/${swapItem.value.id}`, {
+      method: 'PUT',
+      body: { storeProductId: product.id }
+    })
+    showSwapModal.value = false
+    swapItem.value = null
+    await refresh()
+  } catch (caughtError: unknown) {
+    swapError.value = getErrorMessage(caughtError, 'Kunde inte byta produkt')
+  }
+}
+
 </script>
 
 <template>
@@ -189,6 +285,14 @@ async function removeItem(itemId: string) {
               :key="item.id"
               class="flex items-center gap-4 py-4 first:pt-0 last:pb-0"
             >
+              <input
+                type="checkbox"
+                class="h-5 w-5 shrink-0 rounded border-gray-300 text-emerald-600"
+                :checked="item.isChecked"
+                aria-label="Markera som köpt"
+                @change="toggleChecked(item)"
+              >
+
               <!-- Product Image Placeholder -->
               <div class="flex h-16 w-16 items-center justify-center rounded-lg bg-gray-100">
                 <UIcon
@@ -199,7 +303,10 @@ async function removeItem(itemId: string) {
 
               <!-- Product Info -->
               <div class="flex-1 min-w-0">
-                <p class="truncate text-sm font-medium text-gray-900">
+                <p
+                  class="truncate text-sm font-medium"
+                  :class="item.isChecked ? 'text-gray-400 line-through' : 'text-gray-900'"
+                >
                   {{ item.storeProductName }}
                 </p>
                 <p
@@ -211,6 +318,13 @@ async function removeItem(itemId: string) {
                 <p class="text-sm text-gray-500">
                   {{ item.pricePerUnit.toFixed(2) }} kr/{{ item.unit === 'g' || item.unit === 'ml' ? item.unit : 'st' }}
                 </p>
+                <button
+                  type="button"
+                  class="mt-1 text-xs font-medium text-emerald-600 hover:text-emerald-700"
+                  @click="openSwapModal(item)"
+                >
+                  Byt produkt
+                </button>
               </div>
 
               <!-- Quantity Controls -->
@@ -313,6 +427,18 @@ async function removeItem(itemId: string) {
                 />
                 Kopiera lista
               </UButton>
+              <UButton
+                variant="outline"
+                class="w-full"
+                block
+                @click="downloadList"
+              >
+                <UIcon
+                  name="i-lucide-download"
+                  class="mr-2 h-4 w-4"
+                />
+                Ladda ner lista
+              </UButton>
               <p
                 v-if="copyStatus"
                 class="text-center text-xs text-gray-500"
@@ -324,5 +450,47 @@ async function removeItem(itemId: string) {
         </UCard>
       </div>
     </div>
+
+    <!-- Product Swap Modal -->
+    <UModal v-model:open="showSwapModal" title="Byt produkt" size="lg">
+      <div class="space-y-4">
+        <p v-if="swapItem" class="text-sm text-gray-600">
+          Byt produkt för {{ swapItem.ingredientTypeName }}
+        </p>
+        <div class="flex gap-2">
+          <UInput
+            v-model="swapQuery"
+            placeholder="Sök produkt..."
+            icon="i-lucide-search"
+            class="flex-1"
+            @keyup.enter="searchSwapProducts"
+          />
+          <UButton :loading="swapLoading" @click="searchSwapProducts">
+            Sök
+          </UButton>
+        </div>
+        <p v-if="swapError" class="text-sm text-red-600">
+          {{ swapError }}
+        </p>
+        <p v-if="swapResults.length === 0" class="text-sm text-gray-500">
+          Sök efter en produkt att byta till.
+        </p>
+        <div v-else class="max-h-80 divide-y divide-gray-100 overflow-y-auto">
+          <button
+            v-for="product in swapResults"
+            :key="product.id"
+            type="button"
+            class="flex w-full items-center justify-between gap-4 px-2 py-3 text-left hover:bg-emerald-50"
+            @click="selectSwapProduct(product)"
+          >
+            <span class="min-w-0">
+              <span class="block truncate text-sm font-medium text-gray-900">{{ product.name }}</span>
+              <span v-if="product.brand" class="block text-xs text-gray-500">{{ product.brand }}</span>
+            </span>
+            <span class="whitespace-nowrap text-sm text-gray-600">{{ product.price.toFixed(2) }} kr</span>
+          </button>
+        </div>
+      </div>
+    </UModal>
   </div>
 </template>
