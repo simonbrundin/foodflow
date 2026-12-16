@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { Recipe, Store, StoreProduct, WeekPlan, WeekPlanRecipe } from '~/types'
+import draggable from 'vuedraggable'
 import { allUnmappedIngredientsSelected, estimateSelectedProductsPrice } from '#shared/utils/cart-selection'
 import { getIsoWeek, isSameLocalDate, shiftIsoWeek } from '#shared/utils/iso-week'
 import { roundPrice } from '#shared/utils/pricing'
+import { getBucketRecipes, moveWeekPlanRecipe } from '#shared/utils/week-plan-order'
 
 interface RollingWeekPlan extends WeekPlan {
   planStartDate: string
@@ -52,6 +54,11 @@ interface ProductSelection {
   ingredient: UnmappedCartIngredient
   products: StoreProduct[]
   selectedProduct: StoreProduct | null
+}
+
+interface RecipeDragChange {
+  added?: { element: WeekPlanRecipe, newIndex: number }
+  moved?: { element?: WeekPlanRecipe, oldIndex: number, newIndex: number }
 }
 
 const initialIsoWeek = getIsoWeek(new Date())
@@ -125,9 +132,7 @@ const weekRangeLabel = computed(() => {
 
 function getRecipesForDayAndMeal(dayIndex: number, mealType: string): WeekPlanRecipe[] {
   if (!weekPlan.value?.recipes) return []
-  return weekPlan.value.recipes.filter(recipe =>
-    recipe.dayOfWeek === dayIndex && recipe.mealType === mealType
-  )
+  return getBucketRecipes(weekPlan.value.recipes, dayIndex, mealType)
 }
 
 function openAddForm(dayIndex: number, mealType: 'lunch' | 'dinner') {
@@ -188,6 +193,42 @@ async function updateServings(recipe: WeekPlanRecipe, delta: number) {
     await refreshWeekPlan()
   } catch (error) {
     console.error('Failed to update servings:', error)
+  }
+}
+
+async function onRecipeDragChange(change: RecipeDragChange, dayIndex: number, mealType: string) {
+  if (!weekPlan.value) return
+
+  let recipeId: string | undefined
+  let position: number | undefined
+
+  if (change.added) {
+    recipeId = change.added.element.id
+    position = change.added.newIndex
+  } else if (change.moved) {
+    recipeId = change.moved.element?.id
+      ?? getRecipesForDayAndMeal(dayIndex, mealType)[change.moved.oldIndex]?.id
+    position = change.moved.newIndex
+  }
+
+  if (!recipeId || position === undefined) return
+
+  const updatedRecipes = moveWeekPlanRecipe(weekPlan.value.recipes, recipeId, {
+    dayOfWeek: dayIndex,
+    mealType,
+    position
+  })
+  weekPlan.value = { ...weekPlan.value, recipes: updatedRecipes }
+
+  try {
+    await $fetch(`/api/week-plan/recipes/${recipeId}`, {
+      method: 'PUT',
+      body: { dayOfWeek: dayIndex, mealType, position }
+    })
+    await refreshWeekPlan()
+  } catch (error) {
+    console.error('Failed to move recipe:', error)
+    await refreshWeekPlan()
   }
 }
 
@@ -554,12 +595,25 @@ function selectRecipeForAdd(recipe: Recipe) {
 
             <!-- Recipes -->
             <div class="space-y-2">
-              <div
-                v-for="recipe in getRecipesForDayAndMeal(day.index, meal.value)"
-                :key="recipe.id"
-                class="group relative rounded-lg bg-white p-2 shadow-sm"
+              <draggable
+                :model-value="getRecipesForDayAndMeal(day.index, meal.value)"
+                item-key="id"
+                group="week-plan-recipes"
+                handle=".drag-handle"
+                ghost-class="opacity-50"
+                animation="150"
+                class="space-y-2"
+                @change="onRecipeDragChange($event, day.index, meal.value)"
               >
-                <div class="flex gap-2">
+                <template #item="{ element: recipe }">
+                  <div class="group relative rounded-lg bg-white p-2 shadow-sm">
+                    <div class="flex gap-2">
+                      <div class="drag-handle flex cursor-grab items-center text-gray-300 hover:text-gray-500">
+                        <UIcon
+                          name="i-lucide-grip-vertical"
+                          class="h-4 w-4"
+                        />
+                      </div>
                   <img
                     v-if="recipe.recipeImageUrl"
                     :src="recipe.recipeImageUrl"
@@ -611,6 +665,8 @@ function selectRecipeForAdd(recipe: Recipe) {
                   </button>
                 </div>
               </div>
+                </template>
+              </draggable>
 
               <!-- Add Button -->
               <button

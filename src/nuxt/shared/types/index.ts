@@ -230,6 +230,7 @@ export interface WeekPlanRecipe {
   mealType?: MealType
   person?: string
   notes?: string
+  position: number
 }
 
 export interface WeekPlan {

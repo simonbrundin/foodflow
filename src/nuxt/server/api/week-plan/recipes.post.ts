@@ -1,4 +1,5 @@
-import { query, execute } from '~/server/utils/db'
+import { createError, defineEventHandler, readBody } from 'h3'
+import { query, queryOne, execute } from '~/server/utils/db'
 import { randomUUID } from 'crypto'
 
 export default defineEventHandler(async (event) => {
@@ -38,10 +39,20 @@ export default defineEventHandler(async (event) => {
 
   const id = randomUUID()
 
+  const positionRow = await queryOne<{ next_position: number | string }>(
+    `SELECT COALESCE(MAX(position) + 1, 0) AS next_position
+     FROM week_plan_recipes
+     WHERE week_plan_id = $1
+       AND day_of_week IS NOT DISTINCT FROM $2
+       AND meal_type IS NOT DISTINCT FROM $3`,
+    [weekPlanId, dayOfWeek ?? null, mealType ?? null]
+  )
+  const position = Number(positionRow?.next_position ?? 0)
+
   await execute(
-    `INSERT INTO week_plan_recipes (id, week_plan_id, recipe_id, servings, day_of_week, meal_type, person, notes)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [id, weekPlanId, recipeId, servings, dayOfWeek ?? null, mealType ?? null, person ?? null, notes ?? null]
+    `INSERT INTO week_plan_recipes (id, week_plan_id, recipe_id, servings, day_of_week, meal_type, person, notes, position)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [id, weekPlanId, recipeId, servings, dayOfWeek ?? null, mealType ?? null, person ?? null, notes ?? null, position]
   )
 
   return {
@@ -53,6 +64,7 @@ export default defineEventHandler(async (event) => {
     mealType,
     person,
     notes,
+    position,
     message: 'Recipe added to week plan'
   }
 })

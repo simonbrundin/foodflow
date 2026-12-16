@@ -11,6 +11,7 @@ interface CopyRecipeRow {
   meal_type: string | null
   person: string | null
   notes: string | null
+  position: number
 }
 
 interface CopyRequestBody {
@@ -68,15 +69,15 @@ export default defineEventHandler(async (event) => {
   const target = await getOrCreateWeekPlan(targetWeek, targetYear)
 
   const sourceRecipes = await query<CopyRecipeRow>(
-    `SELECT recipe_id, servings, day_of_week, meal_type, person, notes
+    `SELECT recipe_id, servings, day_of_week, meal_type, person, notes, position
      FROM week_plan_recipes WHERE week_plan_id = $1`,
     [String(source.id)]
   )
 
   for (const recipe of sourceRecipes) {
     await execute(
-      `INSERT INTO week_plan_recipes (id, week_plan_id, recipe_id, servings, day_of_week, meal_type, person, notes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      `INSERT INTO week_plan_recipes (id, week_plan_id, recipe_id, servings, day_of_week, meal_type, person, notes, position)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         randomUUID(),
         String(target.id),
@@ -85,7 +86,8 @@ export default defineEventHandler(async (event) => {
         recipe.day_of_week,
         recipe.meal_type,
         recipe.person,
-        recipe.notes
+        recipe.notes,
+        recipe.position
       ]
     )
   }

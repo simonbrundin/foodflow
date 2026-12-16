@@ -151,10 +151,11 @@ export function mapWeekPlanRecipe(row: Record<string, unknown>): WeekPlanRecipe 
     recipeName: row.recipe_name ? String(row.recipe_name) : undefined,
     recipeImageUrl: row.recipe_image_url ? String(row.recipe_image_url) : undefined,
     servings: Number(row.servings),
-    dayOfWeek: row.day_of_week ? Number(row.day_of_week) : undefined,
+    dayOfWeek: row.day_of_week !== null && row.day_of_week !== undefined ? Number(row.day_of_week) : undefined,
     mealType: row.meal_type ? String(row.meal_type) as WeekPlanRecipe['mealType'] : undefined,
     person: row.person ? String(row.person) : undefined,
-    notes: row.notes ? String(row.notes) : undefined
+    notes: row.notes ? String(row.notes) : undefined,
+    position: Number(row.position ?? 0)
   }
 }
 

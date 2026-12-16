@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: implemented
 priority: high
 tags: [core, ui, week-plan]
 created: 2026-01-13
@@ -128,7 +128,7 @@ DELETE /api/week-plan/:id/recipes/:recipeId  # Ta bort
 - [x] Lägga till/ta bort recept fungerar
 - [x] Justera portioner fungerar
 - [x] Navigera mellan veckor fungerar
-- [ ] Drag and drop mellan dagar fungerar
+- [x] Drag and drop mellan dagar fungerar
 - [x] Kopiera vecka fungerar
 - [x] Generera inköpslista fungerar
 
@@ -136,5 +136,6 @@ DELETE /api/week-plan/:id/recipes/:recipeId  # Ta bort
 
 - 2026-12-16: Veckonavigering (föregående/nästa/denna vecka), välj specifik ISO-vecka,
   skapa/uppdatera/radera veckoplan, kopiera vecka till nästa samt justera portioner
-  med +/- i veckovyn är på plats. Kvar: drag and drop mellan dagar samt ändra
-  ordning inom en dag.
+  med +/- i veckovyn är på plats. Drag and drop mellan dagar/måltider och ändra
+  ordning inom en dag sparas i week_plan_recipes.position via
+  PUT /api/week-plan/recipes/:id.

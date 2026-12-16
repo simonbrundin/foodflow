@@ -58,7 +58,8 @@ export async function buildWeekPlanResponse(
     `SELECT wpr.*, r.title as recipe_name, r.image_url as recipe_image_url
      FROM week_plan_recipes wpr
      LEFT JOIN recipes r ON wpr.recipe_id = r.id
-     WHERE wpr.week_plan_id = $1`,
+     WHERE wpr.week_plan_id = $1
+     ORDER BY wpr.day_of_week NULLS LAST, wpr.meal_type, wpr.position, wpr.id`,
     [weekPlanId]
   )
 

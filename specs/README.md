@@ -41,7 +41,7 @@ specs/
 |------|--------|-----------|
 | project-overview | in-progress | Arkitekturen är byggd; P1/P2 kvar enligt wikin |
 | recipe-database | implemented | CRUD, sökning, filtrering, prisberäkning |
-| week-planning | in-progress | Veckoplan med dag/måltid/person, ISO-veckor, navigering, kopiera/radera; kvar drag-and-drop |
+| week-planning | implemented | Veckoplan med dag/måltid/person, ISO-veckor, navigering, kopiera/radera, drag-and-drop, portioner |
 | store-integration | in-progress | Butiker och produkter seedas och söks; ingen scraping |
 | product-mapping | implemented | Mappning per ingrediens/butik, sparas vid varukorgsköp |
 | shopping-cart | implemented | Generera från veckoplan, kvantiteter, priser |
