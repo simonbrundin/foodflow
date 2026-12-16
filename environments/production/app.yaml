@@ -2,10 +2,6 @@
 #
 # DO NOT EDIT MANUALLY - spec.images uppdateras av GitHub Actions
 # (.github/workflows/commit.yaml) på varje merge till main.
-#
-# Standardappen kör samma image för både nuxt-app och rust-api-sloten
-# (Nitro-servern). Databasen heter app/app enligt standarden; data
-# migreras från gamla foodflow-databasen i samband med cutover.
 
 apiVersion: platform.simonbrundin.com/v1alpha1
 kind: App
@@ -20,89 +16,85 @@ spec:
     api: 2
   healthPath: /api/settings
   images:
-    nuxt: "ghcr.io/simonbrundin/\
-      foodflow@sha256:5869f396c55a8cfab07639073464275\
-      ca1948744505288e2e7ab4b96fa165c07"
-    api: "ghcr.io/simonbrundin/\
-      foodflow@sha256:5869f396c55a8cfab07639073464275\
-      ca1948744505288e2e7ab4b96fa165c07"
+    nuxt: ghcr.io/simonbrundin/foodflow@sha256:8b887062430cd7a397c24c85cda59a6f30e183f119a78d99fbd701b4439665c9
+    api: ghcr.io/simonbrundin/foodflow@sha256:8b887062430cd7a397c24c85cda59a6f30e183f119a78d99fbd701b4439665c9
   nuxtEnv:
-    - name: PORT
-      value: "80"
-    - name: NODE_ENV
-      value: production
-    - name: NUXT_PUBLIC_APP_URL
-      value: "https://foodflow.simonbrundin.com"
-    - name: NUXT_PUBLIC_API_URL
-      value: "https://foodflow.simonbrundin.com/api"
-    - name: PGHOST
-      secretKeyRef:
-        name: foodflow-db-app
-        key: host
-    - name: PGPORT
-      value: "5432"
-    - name: PGDATABASE
-      secretKeyRef:
-        name: foodflow-db-app
-        key: dbname
-    - name: PGUSER
-      secretKeyRef:
-        name: foodflow-db-app
-        key: username
-    - name: PGPASSWORD
-      secretKeyRef:
-        name: foodflow-db-app
-        key: password
-    - name: NUXT_SESSION_PASSWORD
-      secretKeyRef:
-        name: foodflow-app-secrets
-        key: NUXT_SESSION_PASSWORD
+  - name: PORT
+    value: '80'
+  - name: NODE_ENV
+    value: production
+  - name: NUXT_PUBLIC_APP_URL
+    value: https://foodflow.simonbrundin.com
+  - name: NUXT_PUBLIC_API_URL
+    value: https://foodflow.simonbrundin.com/api
+  - name: PGHOST
+    secretKeyRef:
+      name: foodflow-db-app
+      key: host
+  - name: PGPORT
+    value: '5432'
+  - name: PGDATABASE
+    secretKeyRef:
+      name: foodflow-db-app
+      key: dbname
+  - name: PGUSER
+    secretKeyRef:
+      name: foodflow-db-app
+      key: username
+  - name: PGPASSWORD
+    secretKeyRef:
+      name: foodflow-db-app
+      key: password
+  - name: NUXT_SESSION_PASSWORD
+    secretKeyRef:
+      name: foodflow-app-secrets
+      key: NUXT_SESSION_PASSWORD
   env:
-    - name: NODE_ENV
-      value: production
-    - name: NUXT_PRESET
-      value: node-server
-    - name: NUXT_PUBLIC_APP_URL
-      value: "https://foodflow.simonbrundin.com"
-    - name: PGHOST
-      secretKeyRef:
-        name: foodflow-db-app
-        key: host
-    - name: PGPORT
-      value: "5432"
-    - name: PGDATABASE
-      secretKeyRef:
-        name: foodflow-db-app
-        key: dbname
-    - name: PGUSER
-      secretKeyRef:
-        name: foodflow-db-app
-        key: username
-    - name: PGPASSWORD
-      secretKeyRef:
-        name: foodflow-db-app
-        key: password
-    - name: NUXT_SESSION_PASSWORD
-      secretKeyRef:
-        name: foodflow-app-secrets
-        key: NUXT_SESSION_PASSWORD
-    - name: NUXT_OAUTH_ZITADEL_CLIENT_ID
-      secretKeyRef:
-        name: foodflow-app-secrets
-        key: NUXT_OAUTH_ZITADEL_CLIENT_ID
-    - name: NUXT_OAUTH_ZITADEL_DOMAIN
-      secretKeyRef:
-        name: foodflow-app-secrets
-        key: NUXT_OAUTH_ZITADEL_DOMAIN
-    - name: NUXT_OAUTH_ZITADEL_REDIRECT_URL
-      secretKeyRef:
-        name: foodflow-app-secrets
-        key: NUXT_OAUTH_ZITADEL_REDIRECT_URL
-    - name: APP_URL
-      secretKeyRef:
-        name: foodflow-app-secrets
-        key: APP_URL
+  - name: NODE_ENV
+    value: production
+  - name: NUXT_PRESET
+    value: node-server
+  - name: NUXT_PUBLIC_APP_URL
+    value: https://foodflow.simonbrundin.com
+  - name: PGHOST
+    secretKeyRef:
+      name: foodflow-db-app
+      key: host
+  - name: PGPORT
+    value: '5432'
+  - name: PGDATABASE
+    secretKeyRef:
+      name: foodflow-db-app
+      key: dbname
+  - name: PGUSER
+    secretKeyRef:
+      name: foodflow-db-app
+      key: username
+  - name: PGPASSWORD
+    secretKeyRef:
+      name: foodflow-db-app
+      key: password
+  - name: NUXT_SESSION_PASSWORD
+    secretKeyRef:
+      name: foodflow-app-secrets
+      key: NUXT_SESSION_PASSWORD
+  - name: NUXT_OAUTH_ZITADEL_CLIENT_ID
+    secretKeyRef:
+      name: foodflow-app-secrets
+      key: NUXT_OAUTH_ZITADEL_CLIENT_ID
+  - name: NUXT_OAUTH_ZITADEL_DOMAIN
+    secretKeyRef:
+      name: foodflow-app-secrets
+      key: NUXT_OAUTH_ZITADEL_DOMAIN
+  - name: NUXT_OAUTH_ZITADEL_REDIRECT_URL
+    secretKeyRef:
+      name: foodflow-app-secrets
+      key: NUXT_OAUTH_ZITADEL_REDIRECT_URL
+  - name: APP_URL
+    secretKeyRef:
+      name: foodflow-app-secrets
+      key: APP_URL
   database:
     instances: 3
     storage: 2Gi
-    backupSchedule: "0 30 5 * * *"
+    backupSchedule: 0 30 5 * * *
