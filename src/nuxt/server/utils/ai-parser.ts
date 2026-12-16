@@ -1,5 +1,6 @@
 import { query } from './db'
 import { RECIPE_PARSING_SYSTEM_PROMPT, INGREDIENT_MATCHING_PROMPT } from './prompts'
+import { normalizeImportedUnit } from '#shared/utils/recipe-import'
 
 interface OpenAIResponse {
   id: string
@@ -74,37 +75,12 @@ export async function parseRecipeWithAI(text: string, apiKey: string): Promise<P
   if (parsed.ingredients) {
     parsed.ingredients = parsed.ingredients.map((ing: { amount: unknown, unit: string, name?: string }) => ({
       ...ing,
-      unit: normalizeUnit(ing.unit || 'st'),
+      unit: normalizeImportedUnit(ing.unit || 'st'),
       amount: normalizeAmount(ing.amount)
     }))
   }
 
   return parsed
-}
-
-function normalizeUnit(unit: string): string {
-  const unitMap: Record<string, string> = {
-    dl: 'ml',
-    liter: 'l',
-    gram: 'g',
-    kilo: 'kg',
-    kilogram: 'kg',
-    milliliter: 'ml',
-    styck: 'st',
-    stycken: 'st',
-    matsked: 'msk',
-    tesked: 'tsk',
-    kryddmått: 'krm',
-    g: 'g',
-    kg: 'kg',
-    ml: 'ml',
-    l: 'l',
-    st: 'st',
-    msk: 'msk',
-    tsk: 'tsk',
-    krm: 'krm'
-  }
-  return unitMap[unit.toLowerCase()] || 'st'
 }
 
 function normalizeAmount(amount: unknown): number {

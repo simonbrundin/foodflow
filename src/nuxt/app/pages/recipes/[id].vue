@@ -387,12 +387,24 @@ const formattedPrice = computed(() => {
 const showRating = computed(() => recipe.value?.rating !== undefined && recipe.value?.rating !== null && recipe.value.rating > 0)
 const ratingPercent = computed(() => ((recipe.value?.rating || 0) / 10) * 100)
 
-// Handle instruction reordering (like Dinnia's drag-and-drop)
-function onDragEnd(event: { oldIndex: number, newIndex: number }) {
-  // In a real app, this would update the order in the database
-  // using the linked list approach from Dinnia
-  console.log('Reordered instructions:', editableInstructions.value)
-  console.log('Moved from', event.oldIndex, 'to', event.newIndex)
+// Handle instruction reordering (drag-and-drop) and persist the new order
+async function onDragEnd(event: { oldIndex: number, newIndex: number }) {
+  if (event.oldIndex === event.newIndex) return
+
+  const instructions = [...editableInstructions.value]
+
+  try {
+    await $fetch(`/api/recipes/${id}`, {
+      method: 'PUT',
+      body: { instructions }
+    })
+    if (recipe.value) {
+      recipe.value = { ...recipe.value, instructions }
+    }
+  } catch (error) {
+    console.error('Failed to reorder instructions:', error)
+    await refresh()
+  }
 }
 
 async function handleRemoveFromPlan(entryId: string) {

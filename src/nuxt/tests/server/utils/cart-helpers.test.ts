@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { calculateCartItemPricing, calculateIngredientPrice, findMappedProduct } from '../../../server/utils/cart-helpers'
+import { calculateCartItemPricing, calculateIngredientPrice } from '../../../shared/utils/pricing'
+import { findMappedProduct } from '../../../server/utils/cart-helpers'
 
 // ---------------------------------------------------------------------------
 // calculateIngredientPrice

@@ -5,6 +5,64 @@ import { getErrorMessage } from '~/utils/errors'
 const { data: cart, pending, refresh } = await useFetch<ShoppingCart>('/api/cart')
 
 const error = ref<string | null>(null)
+const copyStatus = ref('')
+let copyStatusTimer: ReturnType<typeof setTimeout> | undefined
+
+const storeUrls: Record<string, string> = {
+  willys: 'https://www.willys.se',
+  ica: 'https://www.ica.se',
+  coop: 'https://www.coop.se'
+}
+
+const storeUrl = computed(() => {
+  const name = cart.value?.storeName?.toLowerCase()
+  if (!name) return ''
+  for (const [chain, url] of Object.entries(storeUrls)) {
+    if (name.includes(chain)) return url
+  }
+  return ''
+})
+
+onBeforeUnmount(() => {
+  if (copyStatusTimer) clearTimeout(copyStatusTimer)
+})
+
+function formatQuantity(quantity: number): string {
+  return Number.isInteger(quantity) ? String(quantity) : quantity.toFixed(1).replace('.', ',')
+}
+
+function openStore() {
+  if (storeUrl.value) {
+    window.open(storeUrl.value, '_blank', 'noopener,noreferrer')
+  }
+}
+
+async function copyList() {
+  if (!cart.value?.items?.length) return
+
+  const lines = [
+    `Inköpslista${cart.value.storeName ? ` – ${cart.value.storeName}` : ''}`,
+    '',
+    ...cart.value.items.map(item => {
+      const brand = item.brand ? ` (${item.brand})` : ''
+      return `- ${item.storeProductName}${brand}: ${formatQuantity(item.quantity)} ${item.unit} – ${item.totalPrice.toFixed(2)} kr`
+    }),
+    '',
+    `Totalt: ${cart.value.totalPrice.toFixed(2)} kr`
+  ]
+
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'))
+    copyStatus.value = 'Kopierad till urklipp'
+  } catch {
+    copyStatus.value = 'Kunde inte kopiera listan'
+  }
+
+  if (copyStatusTimer) clearTimeout(copyStatusTimer)
+  copyStatusTimer = setTimeout(() => {
+    copyStatus.value = ''
+  }, 2500)
+}
 
 const groupedItems = computed(() => {
   if (!cart.value?.items) return {}
@@ -234,6 +292,8 @@ async function removeItem(itemId: string) {
                 color="primary"
                 class="w-full"
                 block
+                :disabled="!storeUrl"
+                @click="openStore"
               >
                 <UIcon
                   name="i-lucide-external-link"
@@ -245,6 +305,7 @@ async function removeItem(itemId: string) {
                 variant="outline"
                 class="w-full"
                 block
+                @click="copyList"
               >
                 <UIcon
                   name="i-lucide-copy"
@@ -252,6 +313,12 @@ async function removeItem(itemId: string) {
                 />
                 Kopiera lista
               </UButton>
+              <p
+                v-if="copyStatus"
+                class="text-center text-xs text-gray-500"
+              >
+                {{ copyStatus }}
+              </p>
             </div>
           </template>
         </UCard>

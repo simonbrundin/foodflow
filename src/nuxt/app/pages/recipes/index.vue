@@ -9,7 +9,8 @@ const filters = reactive({
   maxTime: undefined as number | undefined
 })
 
-const showImport = ref(false)
+const route = useRoute()
+const showImport = ref(route.query.import === 'true')
 
 const hasActiveFilters = computed(() => Boolean(
   search.value

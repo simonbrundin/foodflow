@@ -2,22 +2,6 @@ import { execute, query, queryOne } from './db'
 import type { Recipe, RecipeIngredient } from '#shared/types'
 
 /**
- * Unit conversion multipliers to grams
- * Used for price calculations across different units
- */
-const UNIT_TO_GRAMS: Record<string, number> = {
-  g: 1,
-  kg: 1000,
-  ml: 1,
-  dl: 100,
-  l: 1000,
-  krm: 1,
-  tsk: 5,
-  msk: 15,
-  st: 100 // Default assumption for pieces
-}
-
-/**
  * Aggregated ingredient from multiple recipes
  */
 export interface AggregatedIngredient {
@@ -95,52 +79,6 @@ export interface MappedStoreProduct {
   pricePerKg: number
   imageUrl?: string
   inStock: boolean
-}
-
-/**
- * Calculate price for an ingredient based on unit and product
- */
-export function calculateIngredientPrice(
-  amount: number,
-  unit: string,
-  product: MappedStoreProduct
-): number {
-  if (unit === 'st') {
-    // For pieces - calculate price per piece
-    const match = product.unit.match(/(\d+)/)
-    const piecesInProduct = match && match[1] ? parseInt(match[1]) : 1
-    const pricePerPiece = product.price / piecesInProduct
-    return pricePerPiece * amount
-  }
-
-  // For weight/liquid units - convert to grams
-  const gramsMultiplier = UNIT_TO_GRAMS[unit] ?? 1
-  const gramsNeeded = amount * gramsMultiplier
-
-  // Price per gram from product
-  const pricePerGram = product.pricePerKg / 1000
-  return pricePerGram * gramsNeeded
-}
-
-/**
- * Pris för en varukorgsrad, beräknat på samma sätt som i varukorgs-
- * genereringen. Klientens eventuella pris får aldrig styra totalsumman.
- */
-export function calculateCartItemPricing(
-  quantity: number,
-  unit: string,
-  product: MappedStoreProduct
-): { pricePerUnit: number, totalPrice: number } {
-  const totalPrice = roundPrice(calculateIngredientPrice(quantity, unit, product))
-
-  return {
-    pricePerUnit: quantity > 0 ? totalPrice / quantity : 0,
-    totalPrice
-  }
-}
-
-function roundPrice(value: number): number {
-  return Math.round(value * 100) / 100
 }
 
 /**

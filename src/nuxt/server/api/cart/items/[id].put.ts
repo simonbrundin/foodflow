@@ -1,6 +1,7 @@
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { execute, queryOne } from '~/server/utils/db'
-import { calculateCartItemPricing, recalculateCartTotal } from '~/server/utils/cart-helpers'
+import { calculateCartItemPricing } from '#shared/utils/pricing'
+import { recalculateCartTotal } from '~/server/utils/cart-helpers'
 
 interface CartItemUpdate {
   quantity?: number

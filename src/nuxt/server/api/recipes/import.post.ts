@@ -1,6 +1,7 @@
 import { createError, defineEventHandler, readBody } from 'h3'
 import { query } from '~/server/utils/db'
 import { parseRecipeFromUrl, matchIngredientsToTypes } from '~/server/utils/recipe-parser'
+import { validateRecipeUrl } from '#shared/utils/url-safety'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -10,6 +11,14 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 400,
       message: 'URL is required'
+    })
+  }
+
+  const urlValidation = validateRecipeUrl(url)
+  if (!urlValidation.valid) {
+    throw createError({
+      statusCode: 400,
+      message: urlValidation.error || 'Ogiltig URL'
     })
   }
 

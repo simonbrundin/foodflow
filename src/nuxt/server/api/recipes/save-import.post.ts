@@ -1,5 +1,6 @@
 import { execute, query } from '~/server/utils/db'
 import { randomUUID } from 'crypto'
+import { ingredientMappingKey, normalizeImportedUnit } from '#shared/utils/recipe-import'
 
 interface ImportedIngredient {
   amount?: unknown
@@ -62,42 +63,29 @@ export default defineEventHandler(async (event) => {
     let ingredientTypeId = ''
     const notes = typeof ing.notes === 'string' ? ing.notes : ''
 
-    // Normalize unit - ensure it's a valid unit
-    const validUnits = ['g', 'kg', 'ml', 'l', 'st', 'msk', 'tsk', 'krm']
-    let unit = typeof ing.unit === 'string' ? ing.unit : 'st'
-    if (!validUnits.includes(unit)) {
-      // Try to normalize common variants
-      const unitMap: Record<string, string> = {
-        dl: 'msk', // Note: we don't support dl directly, would need conversion
-        gram: 'g',
-        kilo: 'kg',
-        kilogram: 'kg',
-        milliliter: 'ml',
-        liter: 'l',
-        styck: 'st',
-        stycken: 'st',
-        matsked: 'msk',
-        tesked: 'tsk',
-        kryddmått: 'krm'
-      }
-      unit = unitMap[unit.toLowerCase()] || 'st'
-    }
+    // Normalize unit - dl, msk, tsk och krm är olika volymsenheter
+    const unit = normalizeImportedUnit(ing.unit)
 
     // Check for explicit mapping
-    const rawText = `ing_${index}`
+    const rawText = ingredientMappingKey(index)
     const mapping = ingredientMappings?.[rawText]
 
-    if (mapping?.ingredientTypeId) {
-      // Check if it's a real database ID
-      const isRealId = ingredientTypesArr.some(it => it.id === mapping.ingredientTypeId)
-      if (isRealId) {
-        ingredientTypeId = mapping.ingredientTypeId
-      } else if (mapping.ingredientTypeId !== mapping.ingredientTypeName) {
+    if (mapping) {
+      const candidateId = mapping.ingredientTypeId
+      const isRealId = candidateId
+        ? ingredientTypesArr.some(it => it.id === candidateId)
+        : false
+
+      if (isRealId && candidateId) {
+        ingredientTypeId = candidateId
+      } else {
         // It's a name, try to find matching type
-        const nameMatch = mapping.ingredientTypeName || mapping.ingredientTypeId
-        const found = findMatchingIngredient(nameMatch, ingredientTypesArr)
-        if (found) {
-          ingredientTypeId = found.id
+        const nameMatch = mapping.ingredientTypeName || candidateId
+        if (nameMatch) {
+          const found = findMatchingIngredient(nameMatch, ingredientTypesArr)
+          if (found) {
+            ingredientTypeId = found.id
+          }
         }
       }
     }

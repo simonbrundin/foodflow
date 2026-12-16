@@ -10,7 +10,7 @@ export type RecipeDifficulty = 'easy' | 'medium' | 'hard'
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack'
 export type CartStatus = 'draft' | 'ready' | 'completed'
 export type UnitType = 'weight' | 'volume' | 'count'
-export type IngredientUnit = 'g' | 'kg' | 'ml' | 'l' | 'st' | 'msk' | 'tsk' | 'krm'
+export type IngredientUnit = 'g' | 'kg' | 'ml' | 'dl' | 'l' | 'st' | 'msk' | 'tsk' | 'krm'
 export type StoreChain = 'ica' | 'willys' | 'coop' | 'hemkop' | 'citygross' | 'netto' | 'lidl'
 
 export type IngredientCategory

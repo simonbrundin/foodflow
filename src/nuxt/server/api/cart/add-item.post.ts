@@ -1,5 +1,6 @@
 import { queryOne, execute } from '~/server/utils/db'
-import { calculateCartItemPricing, recalculateCartTotal } from '~/server/utils/cart-helpers'
+import { calculateCartItemPricing } from '#shared/utils/pricing'
+import { recalculateCartTotal } from '~/server/utils/cart-helpers'
 import { randomUUID } from 'crypto'
 
 interface CartItemRequest {

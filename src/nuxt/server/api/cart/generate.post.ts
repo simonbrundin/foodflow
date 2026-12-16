@@ -1,5 +1,6 @@
 import { query, queryOne } from '~/server/utils/db'
-import { getIngredientTypes, getStoreMappings, getStoreProducts, calculateIngredientPrice, type MappedStoreProduct } from '~/server/utils/cart-helpers'
+import { getIngredientTypes, getStoreMappings, getStoreProducts, type MappedStoreProduct } from '~/server/utils/cart-helpers'
+import { calculateIngredientPrice } from '#shared/utils/pricing'
 
 interface GeneratedCartResult {
   success: boolean
@@ -58,7 +59,7 @@ export default defineEventHandler(async (event): Promise<GeneratedCartResult> =>
   const body = await readBody(event)
   const { weekPlanId, storeId } = body
 
-  validateRequest(body, weekPlanId, storeId)
+  validateRequest(weekPlanId, storeId)
 
   const weekPlan = await fetchWeekPlan(weekPlanId)
   const store = await fetchStore(storeId)
@@ -78,7 +79,7 @@ export default defineEventHandler(async (event): Promise<GeneratedCartResult> =>
   )
 })
 
-function validateRequest(body: Record<string, unknown>, weekPlanId: unknown, storeId: unknown): void {
+function validateRequest(weekPlanId: unknown, storeId: unknown): void {
   if (!weekPlanId || !storeId) {
     throw createError({
       statusCode: 400,
@@ -211,6 +212,8 @@ function buildCartResponse(
           }
         )
 
+        const roundedTotal = Math.round(total * 100) / 100
+
         mappedIngredients.push({
           ingredientTypeId,
           ingredientTypeName: ingType?.name ?? mapping.ingredient_type_name,
@@ -222,11 +225,11 @@ function buildCartResponse(
           storeProductName: product.name,
           brand: product.brand,
           price: product.price,
-          totalPrice: Math.round(total * 100) / 100,
+          totalPrice: roundedTotal,
           sources
         })
 
-        totalPrice += total
+        totalPrice += roundedTotal
       }
     } else {
       unmappedIngredients.push({

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import type { WeekPlan, Recipe, ShoppingCart } from '~/types'
+import { getIsoWeek } from '#shared/utils/iso-week'
 
-// Get current week info
+// Get current ISO week info
 const today = new Date()
-const startOfYear = new Date(today.getFullYear(), 0, 1)
-const pastDaysOfYear = (today.getTime() - startOfYear.getTime()) / 86400000
-const weekNumber = Math.ceil((pastDaysOfYear + startOfYear.getDay() + 1) / 7)
+const { week: weekNumber, year: weekYear } = getIsoWeek(today)
 
 // Fetch current week plan
 const { data: weekPlan } = await useFetch<WeekPlan | null>('/api/week-plan/current', {
@@ -46,7 +45,7 @@ const stats = computed(() => ({
           Välkommen till Foodflow
         </h1>
         <p class="mt-3 max-w-md text-sm leading-6 text-emerald-50/85 sm:text-base">
-          Planera veckan {{ weekNumber }}, {{ today.getFullYear() }} och få koll på middagarna innan veckan börjar.
+          Planera veckan {{ weekNumber }}, {{ weekYear }} och få koll på middagarna innan veckan börjar.
         </p>
         <NuxtLink
           to="/week-plan"

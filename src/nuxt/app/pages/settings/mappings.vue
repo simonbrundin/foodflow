@@ -4,6 +4,8 @@ import type { ProductMapping, IngredientType, Store } from '~/types'
 const search = ref('')
 const showMapper = ref(false)
 const selectedIngredient = ref<IngredientType | null>(null)
+const showIngredientPicker = ref(false)
+const ingredientSearch = ref('')
 
 // Fetch all data
 const { data: mappings, refresh: refreshMappings } = await useFetch<ProductMapping[]>('/api/mappings')
@@ -46,9 +48,29 @@ const mappingsByIngredient = computed(() => {
   return groups
 })
 
+const filteredIngredients = computed(() => {
+  const query = ingredientSearch.value.trim().toLowerCase()
+  const list = ingredients.value || []
+  if (!query) return list
+  return list.filter(ing =>
+    ing.name.toLowerCase().includes(query)
+    || ing.category.toLowerCase().includes(query)
+  )
+})
+
 function openMapper(ingredient?: IngredientType) {
-  selectedIngredient.value = ingredient || null
+  if (!ingredient) {
+    ingredientSearch.value = ''
+    showIngredientPicker.value = true
+    return
+  }
+  selectedIngredient.value = ingredient
   showMapper.value = true
+}
+
+function pickIngredient(ingredient: IngredientType) {
+  showIngredientPicker.value = false
+  openMapper(ingredient)
 }
 
 function closeMapper() {
@@ -335,25 +357,52 @@ async function deleteMapping(id: string) {
       </div>
     </UCard>
 
+    <!-- Ingredient Picker Modal -->
+    <UModal
+      v-model:open="showIngredientPicker"
+      title="Välj ingrediens"
+      size="lg"
+    >
+      <div class="space-y-3">
+        <UInput
+          v-model="ingredientSearch"
+          placeholder="Sök ingrediens..."
+          icon="i-lucide-search"
+          class="w-full"
+        />
+        <div class="max-h-80 space-y-1 overflow-y-auto">
+          <p
+            v-if="filteredIngredients.length === 0"
+            class="py-4 text-center text-sm text-gray-500"
+          >
+            Inga ingredienser hittades.
+          </p>
+          <button
+            v-for="ing in filteredIngredients"
+            :key="ing.id"
+            type="button"
+            class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left transition-colors hover:bg-emerald-50"
+            @click="pickIngredient(ing)"
+          >
+            <span class="font-medium text-gray-900">{{ ing.name }}</span>
+            <span class="text-xs text-gray-500">{{ ing.category }}</span>
+          </button>
+        </div>
+      </div>
+    </UModal>
+
     <!-- Product Mapper Modal -->
     <Teleport to="body">
       <div
-        v-if="showMapper && stores && stores.length > 0"
+        v-if="showMapper && selectedIngredient && stores && stores.length > 0"
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       >
         <div class="w-full max-w-lg">
           <ProductMapper
-            v-if="selectedIngredient"
             :ingredient-type="selectedIngredient"
             :stores="stores"
             :mappings="mappings || []"
             @saved="handleMappingSaved"
-            @close="closeMapper"
-          />
-          <ProductSelector
-            v-else
-            :store-id="stores[0]?.id || ''"
-            search-query=""
             @close="closeMapper"
           />
         </div>

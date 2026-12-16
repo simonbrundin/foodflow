@@ -1,5 +1,5 @@
 ---
-status: implemented
+status: in-progress
 priority: medium
 tags: [import, scraping, recipes]
 created: 2026-01-13

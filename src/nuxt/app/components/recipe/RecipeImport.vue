@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ParsedIngredient, ParsedRecipe, IngredientType } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
+import { ingredientMappingKey } from '#shared/utils/recipe-import'
 
 interface Props {
   open: boolean
@@ -40,7 +41,7 @@ interface ImportResult {
 
 interface IngredientMappingPayload {
   ingredientTypeId?: string
-  rawName?: string
+  ingredientTypeName?: string
 }
 
 // Import result
@@ -173,8 +174,6 @@ function initMappings(recipe: ImportedRecipe, aiMatches?: { ingredientTypeId: st
     const ing = recipe.ingredients[i]
     if (!ing) continue
 
-    const rawText = ing.rawText || `${ing.amount} ${ing.unit} ${ing.name}`
-
     // Try to find match from AI or ingredient type
     let mappedId = ''
     let confidence = 0
@@ -201,7 +200,7 @@ function initMappings(recipe: ImportedRecipe, aiMatches?: { ingredientTypeId: st
 
     if (mappedId) {
       const it = safeIngredientTypes.value.find(t => t.id === mappedId)
-      manualMappings.value[rawText] = {
+      manualMappings.value[ingredientMappingKey(i)] = {
         ingredientTypeId: mappedId,
         name: it?.name || mappedId,
         confidence
@@ -219,13 +218,13 @@ async function saveRecipe() {
     // Build ingredient mappings
     const ingredientMappings: Record<string, IngredientMappingPayload> = {}
 
-    for (const [rawText, mapping] of Object.entries(manualMappings.value)) {
+    for (const [key, mapping] of Object.entries(manualMappings.value)) {
       if (mapping.ingredientTypeId) {
         // Check if it's a real ID or a raw name
         const isRealId = safeIngredientTypes.value.some(it => it.id === mapping.ingredientTypeId)
-        ingredientMappings[rawText] = {
+        ingredientMappings[key] = {
           ingredientTypeId: isRealId ? mapping.ingredientTypeId : undefined,
-          rawName: isRealId ? undefined : mapping.ingredientTypeId
+          ingredientTypeName: isRealId ? undefined : mapping.name
         }
       }
     }
@@ -783,7 +782,7 @@ Pasta Carbonara
                     v-for="(ing, idx) in importResult.recipe.ingredients"
                     :key="idx"
                     class="flex items-center justify-between gap-3 rounded-xl border p-3"
-                    :class="manualMappings[`ing_${idx}`] ? 'border-emerald-400/25 bg-emerald-950/30' : 'border-amber-400/25 bg-amber-950/20'"
+                    :class="manualMappings[ingredientMappingKey(idx)] ? 'border-emerald-400/25 bg-emerald-950/30' : 'border-amber-400/25 bg-amber-950/20'"
                   >
                     <div class="min-w-0 flex-1">
                       <p class="truncate text-sm font-medium text-slate-100">
@@ -791,14 +790,14 @@ Pasta Carbonara
                       </p>
                       <p
                         class="mt-1 text-xs font-medium"
-                        :class="manualMappings[`ing_${idx}`] ? 'text-emerald-300' : 'text-amber-300'"
+                        :class="manualMappings[ingredientMappingKey(idx)] ? 'text-emerald-300' : 'text-amber-300'"
                       >
-                        {{ manualMappings[`ing_${idx}`]?.name || 'Ej mappad ännu' }}
+                        {{ manualMappings[ingredientMappingKey(idx)]?.name || 'Ej mappad ännu' }}
                       </p>
                     </div>
 
                     <USelect
-                      :model-value="manualMappings[`ing_${idx}`]?.ingredientTypeId || ''"
+                      :model-value="manualMappings[ingredientMappingKey(idx)]?.ingredientTypeId || ''"
                       :options="[
                         { label: 'Välj...', value: '' },
                         ...ingredientTypeOptions

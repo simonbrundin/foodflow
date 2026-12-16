@@ -1,6 +1,6 @@
 import { query } from '~/server/utils/db'
 import { mapRecipe } from '~/server/utils/mappers'
-import { calculateIngredientPrice } from '~/server/utils/cart-helpers'
+import { calculateIngredientPrice } from '#shared/utils/pricing'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')

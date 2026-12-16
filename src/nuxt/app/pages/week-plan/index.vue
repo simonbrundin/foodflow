@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { Recipe, Store, StoreProduct, WeekPlan, WeekPlanRecipe } from '~/types'
+import { allUnmappedIngredientsSelected, estimateSelectedProductsPrice } from '#shared/utils/cart-selection'
+import { isSameLocalDate } from '#shared/utils/iso-week'
+import { roundPrice } from '#shared/utils/pricing'
 
 interface RollingWeekPlan extends WeekPlan {
   planStartDate: string
@@ -70,6 +73,8 @@ const isSavingCart = ref(false)
 
 // Modal state for adding recipe
 const showAddModal = ref(false)
+const selectedRecipeForAdd = ref<Recipe | null>(null)
+const recipeSearch = ref('')
 const addForm = ref({
   recipe: null as Recipe | null,
   mealType: 'dinner' as 'lunch' | 'dinner',
@@ -77,11 +82,23 @@ const addForm = ref({
   person: ''
 })
 
-// Generate 9 days starting from today
+const filteredRecipesForAdd = computed(() => {
+  const query = recipeSearch.value.trim().toLowerCase()
+  const recipes = allRecipes.value ?? []
+  if (!query) return recipes
+
+  return recipes.filter(recipe =>
+    recipe.title.toLowerCase().includes(query)
+    || recipe.tags?.some(tag => tag.toLowerCase().includes(query))
+  )
+})
+
+// Veckoplanen är mån–sön och knuten till ISO-veckan (7 dagar, inte rullande 9)
 const days = computed(() => {
   if (!weekPlan.value?.planStartDate) return []
   const start = new Date(weekPlan.value.planStartDate)
-  return Array.from({ length: 9 }, (_, i) => {
+  const today = new Date(weekPlan.value.today)
+  return Array.from({ length: 7 }, (_, i) => {
     const date = new Date(start)
     date.setDate(date.getDate() + i)
     return {
@@ -90,10 +107,17 @@ const days = computed(() => {
       dayName: date.toLocaleDateString('sv-SE', { weekday: 'short' }),
       dayNum: date.getDate(),
       month: date.toLocaleDateString('sv-SE', { month: 'short' }),
-      isToday: i === 0
+      isToday: isSameLocalDate(date, today)
     }
   })
 })
+
+const weekRangeLabel = computed(() => {
+  if (!weekPlan.value?.planStartDate || !weekPlan.value?.planEndDate) return ''
+  const format = (value: string) => new Date(value).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' })
+  return `${format(weekPlan.value.planStartDate)} – ${format(weekPlan.value.planEndDate)}`
+})
+
 
 function getRecipesForDayAndMeal(dayIndex: number, mealType: string): WeekPlanRecipe[] {
   if (!weekPlan.value?.recipes) return []
@@ -104,6 +128,8 @@ function getRecipesForDayAndMeal(dayIndex: number, mealType: string): WeekPlanRe
 
 function openAddForm(dayIndex: number, mealType: 'lunch' | 'dinner') {
   selectedDay.value = dayIndex
+  selectedRecipeForAdd.value = null
+  recipeSearch.value = ''
   addForm.value = {
     recipe: null,
     mealType,
@@ -146,14 +172,18 @@ async function removeRecipe(weekPlanRecipeId: string) {
   }
 }
 
-async function openCartGenerator() {
-  if (!stores?.value?.length) return
-  selectedStoreId.value = stores.value[0]?.id || ''
+function resetCartPreview() {
   cartResult.value = null
   mappedIngredients.value = []
   unmappedIngredients.value = []
   summary.value = null
   selectedProducts.value = {}
+}
+
+async function openCartGenerator() {
+  if (!stores?.value?.length) return
+  selectedStoreId.value = stores.value[0]?.id || ''
+  resetCartPreview()
   showCartGenerator.value = true
 }
 
@@ -270,7 +300,13 @@ async function saveCart() {
 }
 
 const totalRecipes = computed(() => weekPlan.value?.recipes?.length || 0)
-const allIngredientsMapped = computed(() => unmappedIngredients.value.length === 0)
+const allIngredientsMapped = computed(() =>
+  allUnmappedIngredientsSelected(unmappedIngredients.value, selectedProducts.value)
+)
+const totalEstimatedPrice = computed(() =>
+  roundPrice((summary.value?.estimatedPrice ?? 0)
+    + estimateSelectedProductsPrice(unmappedIngredients.value, selectedProducts.value, selectedStoreId.value))
+)
 
 function formatPrice(price: number): string {
   return (price || 0).toFixed(2) + ' kr'
@@ -280,8 +316,6 @@ const mealTypes = [
   { value: 'lunch', label: 'Lunch', icon: 'i-lucide-sun', color: 'amber' },
   { value: 'dinner', label: 'Middag', icon: 'i-lucide-moon', color: 'indigo' }
 ]
-
-const selectedRecipeForAdd = ref<Recipe | null>(null)
 
 function selectRecipeForAdd(recipe: Recipe) {
   selectedRecipeForAdd.value = recipe
@@ -299,10 +333,10 @@ function selectRecipeForAdd(recipe: Recipe) {
           Planera måltider
         </p>
         <h1 class="mt-1 text-3xl font-extrabold tracking-tight text-gray-950">
-          Kommande 9 dagar
+          {{ weekPlan?.weekNumber ? `Vecka ${weekPlan.weekNumber}, ${weekPlan.year}` : 'Veckoplanering' }}
         </h1>
         <p class="text-sm text-gray-500">
-          {{ weekPlan?.planStartDate ? new Date(weekPlan.planStartDate).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' }) : '' }}
+          {{ weekRangeLabel }}
         </p>
       </div>
     </div>
@@ -466,13 +500,20 @@ function selectRecipeForAdd(recipe: Recipe) {
             Välj recept
           </h3>
           <UInput
+            v-model="recipeSearch"
             placeholder="Sök recept..."
             icon="i-lucide-search"
             class="mb-3 w-full"
           />
           <div class="grid max-h-[300px] gap-2 overflow-y-auto">
+            <p
+              v-if="filteredRecipesForAdd.length === 0"
+              class="py-4 text-center text-sm text-gray-500"
+            >
+              Inga recept matchar sökningen.
+            </p>
             <button
-              v-for="recipe in allRecipes"
+              v-for="recipe in filteredRecipesForAdd"
               :key="recipe.id"
               class="flex items-center gap-3 rounded-lg bg-gray-50 p-3 text-left transition-colors hover:bg-emerald-50"
               @click="selectRecipeForAdd(recipe)"
@@ -629,7 +670,7 @@ function selectRecipeForAdd(recipe: Recipe) {
               </div>
               <div class="text-right">
                 <p class="text-2xl font-bold text-emerald-900">
-                  {{ formatPrice(summary?.estimatedPrice) }}
+                  {{ formatPrice(totalEstimatedPrice) }}
                 </p>
                 <p class="text-sm text-emerald-700">
                   Beräknad kostnad
@@ -781,7 +822,7 @@ function selectRecipeForAdd(recipe: Recipe) {
         <div class="flex justify-between">
           <UButton
             variant="ghost"
-            @click="cartResult = null"
+            @click="resetCartPreview"
           >
             Byt butik
           </UButton>
@@ -795,10 +836,10 @@ function selectRecipeForAdd(recipe: Recipe) {
             <UButton
               color="primary"
               :loading="isSavingCart"
-              :disabled="unmappedIngredients.length > 0 && !allIngredientsMapped"
+              :disabled="!allIngredientsMapped"
               @click="saveCart"
             >
-              Spara inköpslista ({{ formatPrice(summary?.estimatedPrice) }})
+              Spara inköpslista ({{ formatPrice(totalEstimatedPrice) }})
             </UButton>
           </div>
         </div>

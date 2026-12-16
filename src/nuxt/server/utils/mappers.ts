@@ -246,7 +246,7 @@ export function mapShoppingCartItem(row: Record<string, unknown>): ShoppingCartI
     quantity: Number(row.quantity),
     unit: String(row.unit),
     pricePerUnit: Number(row.price_per_unit),
-    totalPrice: Number(row.total_price),
+    totalPrice: Math.round(Number(row.total_price) * 100) / 100,
     isResolved: Boolean(row.is_resolved),
     isOptional: Boolean(row.is_optional),
     notes: row.notes ? String(row.notes) : undefined
@@ -261,7 +261,7 @@ export function mapShoppingCart(row: Record<string, unknown>, items: ShoppingCar
     storeName: row.store_name ? String(row.store_name) : undefined,
     items,
     status: String(row.status) as ShoppingCart['status'],
-    totalPrice: Number(row.total_price),
+    totalPrice: Math.round(Number(row.total_price) * 100) / 100,
     createdAt: new Date(String(row.created_at)),
     updatedAt: new Date(String(row.updated_at))
   }

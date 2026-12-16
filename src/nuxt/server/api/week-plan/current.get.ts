@@ -1,45 +1,12 @@
 import { query, queryOne } from '~/server/utils/db'
 import { mapWeekPlan, mapWeekPlanRecipe } from '~/server/utils/mappers'
 import { randomUUID } from 'crypto'
-
-/**
- * ISO 8601-vecka och veckoår.
- *
- * Måste räknas likadant här som i Postgres (date_part('isoyear') och
- * date_part('week')), annars pekar "aktuell vecka" på olika planer i olika
- * lager - runt årsskiftet blev vecka 53/2026 i stället vecka 1/2027.
- */
-function getIsoWeek(date: Date): { week: number, year: number } {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
-  const day = d.getUTCDay() || 7
-  d.setUTCDate(d.getUTCDate() + 4 - day)
-  const isoYear = d.getUTCFullYear()
-  const yearStart = new Date(Date.UTC(isoYear, 0, 1))
-  const week = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7)
-  return { week, year: isoYear }
-}
-
-function getMonday(date: Date): Date {
-  const d = new Date(date)
-  const day = d.getDay()
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1)
-  return new Date(d.setDate(diff))
-}
-
-function getSunday(date: Date): Date {
-  const monday = getMonday(date)
-  return new Date(monday.getTime() + 6 * 86400000)
-}
+import { getIsoWeek, getMonday, getSunday } from '#shared/utils/iso-week'
 
 export default defineEventHandler(async () => {
   const today = new Date()
-  // Today at midnight for start
-  const startDate = new Date(today)
-  startDate.setHours(0, 0, 0, 0)
-
-  // 7 days from startDate (Mon–Sun inclusive)
-  const endDate = new Date(startDate)
-  endDate.setDate(endDate.getDate() + 7)
+  const monday = getMonday(today)
+  const sunday = getSunday(today)
 
   const { week: weekNumber, year } = getIsoWeek(today)
 
@@ -52,8 +19,6 @@ export default defineEventHandler(async () => {
   if (!weekPlan) {
     const id = randomUUID()
     const now = new Date().toISOString()
-    const monday = getMonday(today)
-    const sunday = getSunday(today)
 
     await query(
       `INSERT INTO week_plans (id, name, week_number, year, start_date, end_date, created_at, updated_at)
@@ -91,9 +56,9 @@ export default defineEventHandler(async () => {
       weekPlanRecord,
       planRecipes.map(pr => mapWeekPlanRecipe(pr as Record<string, unknown>))
     ),
-    // Add rolling 9-day period info
-    planStartDate: startDate,
-    planEndDate: endDate,
+    // Veckan är alltid mån–sön och knuten till ISO-veckans plan.
+    planStartDate: monday,
+    planEndDate: sunday,
     today: today.toISOString()
   }
 })

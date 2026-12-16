@@ -1,5 +1,6 @@
 // Recipe parser for extracting recipes from external URLs
 import type { ParsedIngredient, ParsedRecipe } from '#shared/types'
+import { normalizeImportedUnit } from '#shared/utils/recipe-import'
 
 // ============================================
 // Duration Parsing
@@ -18,22 +19,7 @@ function parseDuration(iso: string): number {
 // Ingredient Parsing
 // ============================================
 
-const UNIT_MAP: Record<string, string> = {
-  kilo: 'kg',
-  kilogram: 'kg',
-  gram: 'g',
-  milliliter: 'ml',
-  liter: 'l',
-  styck: 'st',
-  stycken: 'st',
-  matsked: 'msk',
-  matskedar: 'msk',
-  tesked: 'tsk',
-  teskedar: 'tsk',
-  kryddmått: 'krm'
-}
-
-const UNIT_PATTERN = /\b(\d+)\s*(kg|g|ml|l|st|msk|tsk|krm|kilo|gram|milliliter|liter|styck|stycken|matsked|matskedar|tesked|teskedar|kryddmått)\b/i
+const UNIT_PATTERN = /\b(\d+)\s*(kg|g|ml|dl|l|st|msk|tsk|krm|kilo|gram|milliliter|deciliter|liter|styck|stycken|matsked|matskedar|tesked|teskedar|kryddmått)\b/i
 
 function parseIngredientText(text: string): ParsedIngredient {
   const result: ParsedIngredient = { rawText: text }
@@ -50,7 +36,7 @@ function parseIngredientText(text: string): ParsedIngredient {
   // Extract unit
   const unitMatch = result.name?.match(UNIT_PATTERN)
   if (unitMatch && unitMatch[2]) {
-    result.unit = UNIT_MAP[unitMatch[2].toLowerCase()] || unitMatch[2].toLowerCase()
+    result.unit = normalizeImportedUnit(unitMatch[2])
     result.name = result.name?.replace(unitMatch[0], '').trim()
   }
 
@@ -239,7 +225,8 @@ export async function parseRecipeFromUrl(url: string): Promise<ParsedRecipe> {
     headers: {
       'User-Agent': 'Mozilla/5.0 (compatible; Foodflow/1.0)',
       'Accept': 'text/html,application/xhtml+xml'
-    }
+    },
+    signal: AbortSignal.timeout(10_000)
   })
 
   if (!response.ok) {

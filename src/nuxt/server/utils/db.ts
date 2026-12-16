@@ -50,6 +50,7 @@ export async function initDb() {
   const { seedProducts } = await import('./seed-products')
   const { seedRecipes } = await import('./seed-recipes')
   const { seedConversions } = await import('./seed-conversions')
+  const { seedMappings } = await import('./seed-mappings')
 
   try {
     await initSchema()
@@ -59,6 +60,7 @@ export async function initDb() {
     await seedProducts()
     await seedRecipes()
     await seedConversions()
+    await seedMappings()
   } catch (error) {
     console.error('Database initialization failed:', error)
   }

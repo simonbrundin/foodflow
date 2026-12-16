@@ -1,5 +1,5 @@
 ---
-status: implemented
+status: in-progress
 priority: high
 tags: [core, cart, checkout]
 created: 2026-01-13
