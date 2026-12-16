@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Recipe, Store, StoreProduct, WeekPlan, WeekPlanRecipe } from '~/types'
 import { allUnmappedIngredientsSelected, estimateSelectedProductsPrice } from '#shared/utils/cart-selection'
-import { isSameLocalDate } from '#shared/utils/iso-week'
+import { getIsoWeek, isSameLocalDate, shiftIsoWeek } from '#shared/utils/iso-week'
 import { roundPrice } from '#shared/utils/pricing'
 
 interface RollingWeekPlan extends WeekPlan {
@@ -54,7 +54,11 @@ interface ProductSelection {
   selectedProduct: StoreProduct | null
 }
 
-const { data: weekPlan, refresh: refreshWeekPlan } = await useFetch<RollingWeekPlan>('/api/week-plan/current')
+const initialIsoWeek = getIsoWeek(new Date())
+const selectedIsoWeek = ref({ ...initialIsoWeek })
+const { data: weekPlan, refresh: refreshWeekPlan, pending: weekPlanPending } = await useFetch<RollingWeekPlan>(
+  () => `/api/week-plan/week/${selectedIsoWeek.value.year}/${selectedIsoWeek.value.week}`
+)
 const { data: allRecipes } = await useFetch<Recipe[]>('/api/recipes')
 const { data: stores } = await useFetch<Store[]>('/api/stores')
 
@@ -169,6 +173,75 @@ async function removeRecipe(weekPlanRecipeId: string) {
     await refreshWeekPlan()
   } catch (error) {
     console.error('Failed to remove recipe:', error)
+  }
+}
+
+async function updateServings(recipe: WeekPlanRecipe, delta: number) {
+  const nextServings = Math.min(100, Math.max(1, recipe.servings + delta))
+  if (nextServings === recipe.servings) return
+
+  try {
+    await $fetch(`/api/week-plan/recipes/${recipe.id}`, {
+      method: 'PUT',
+      body: { servings: nextServings }
+    })
+    await refreshWeekPlan()
+  } catch (error) {
+    console.error('Failed to update servings:', error)
+  }
+}
+
+const isCurrentWeek = computed(() =>
+  selectedIsoWeek.value.week === initialIsoWeek.week
+  && selectedIsoWeek.value.year === initialIsoWeek.year
+)
+
+function goToWeek(offset: number) {
+  selectedIsoWeek.value = shiftIsoWeek(selectedIsoWeek.value.year, selectedIsoWeek.value.week, offset)
+}
+
+function goToCurrentWeek() {
+  selectedIsoWeek.value = getIsoWeek(new Date())
+}
+
+const isCopyingWeek = ref(false)
+
+async function copyWeek() {
+  if (!weekPlan.value || isCopyingWeek.value) return
+  const target = shiftIsoWeek(weekPlan.value.year, weekPlan.value.weekNumber, 1)
+  const confirmed = typeof window === 'undefined' || window.confirm(
+    `Kopiera veckans recept till vecka ${target.week}, ${target.year}?`
+  )
+  if (!confirmed) return
+
+  isCopyingWeek.value = true
+  try {
+    await $fetch(`/api/week-plan/${weekPlan.value.id}/copy`, {
+      method: 'POST',
+      body: { targetYear: target.year, targetWeek: target.week }
+    })
+    selectedIsoWeek.value = target
+  } catch (error) {
+    console.error('Failed to copy week:', error)
+  } finally {
+    isCopyingWeek.value = false
+  }
+}
+
+async function deleteWeek() {
+  if (!weekPlan.value) return
+  const confirmed = typeof window === 'undefined' || window.confirm(
+    `Radera vecka ${weekPlan.value.weekNumber}, ${weekPlan.value.year} och alla dess recept?`
+  )
+  if (!confirmed) return
+
+  try {
+    await $fetch(`/api/week-plan/${weekPlan.value.id}`, {
+      method: 'DELETE'
+    })
+    await refreshWeekPlan()
+  } catch (error) {
+    console.error('Failed to delete week:', error)
   }
 }
 
@@ -327,7 +400,7 @@ function selectRecipeForAdd(recipe: Recipe) {
 <template>
   <div class="page-shell space-y-7">
     <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-600">
           Planera måltider
@@ -338,6 +411,49 @@ function selectRecipeForAdd(recipe: Recipe) {
         <p class="text-sm text-gray-500">
           {{ weekRangeLabel }}
         </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <UButton
+          variant="outline"
+          size="sm"
+          icon="i-lucide-chevron-left"
+          aria-label="Föregående vecka"
+          @click="goToWeek(-1)"
+        />
+        <UButton
+          v-if="!isCurrentWeek"
+          variant="outline"
+          size="sm"
+          @click="goToCurrentWeek"
+        >
+          Denna vecka
+        </UButton>
+        <UButton
+          variant="outline"
+          size="sm"
+          icon="i-lucide-chevron-right"
+          aria-label="Nästa vecka"
+          @click="goToWeek(1)"
+        />
+        <UButton
+          variant="outline"
+          size="sm"
+          icon="i-lucide-copy"
+          :disabled="totalRecipes === 0 || isCopyingWeek"
+          :loading="isCopyingWeek"
+          @click="copyWeek"
+        >
+          Kopiera vecka
+        </UButton>
+        <UButton
+          variant="outline"
+          size="sm"
+          color="error"
+          icon="i-lucide-trash-2"
+          @click="deleteWeek"
+        >
+          Radera vecka
+        </UButton>
       </div>
     </div>
 
@@ -375,7 +491,10 @@ function selectRecipeForAdd(recipe: Recipe) {
     </UCard>
 
     <!-- 9-Day Grid -->
-    <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+    <div
+      class="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
+      :class="weekPlanPending ? 'opacity-60' : ''"
+    >
       <div
         v-for="day in days"
         :key="day.index"
@@ -450,13 +569,36 @@ function selectRecipeForAdd(recipe: Recipe) {
                     <p class="truncate text-sm font-medium text-gray-900">
                       {{ recipe.recipeName }}
                     </p>
-                    <p class="flex items-center gap-1 text-xs text-gray-500">
+                    <div class="flex items-center gap-1 text-xs text-gray-500">
+                      <button
+                        type="button"
+                        class="flex h-5 w-5 items-center justify-center rounded border border-gray-200 text-gray-500 hover:border-emerald-400 hover:text-emerald-600 disabled:opacity-40"
+                        :disabled="recipe.servings <= 1"
+                        aria-label="Minska portioner"
+                        @click="updateServings(recipe, -1)"
+                      >
+                        <UIcon
+                          name="i-lucide-minus"
+                          class="h-3 w-3"
+                        />
+                      </button>
                       <span>{{ recipe.servings }} portioner</span>
+                      <button
+                        type="button"
+                        class="flex h-5 w-5 items-center justify-center rounded border border-gray-200 text-gray-500 hover:border-emerald-400 hover:text-emerald-600"
+                        aria-label="Öka portioner"
+                        @click="updateServings(recipe, 1)"
+                      >
+                        <UIcon
+                          name="i-lucide-plus"
+                          class="h-3 w-3"
+                        />
+                      </button>
                       <span
                         v-if="recipe.person"
                         class="text-emerald-600"
                       >• {{ recipe.person }}</span>
-                    </p>
+                    </div>
                   </div>
                   <button
                     class="opacity-0 transition-opacity group-hover:opacity-100"
