@@ -1,5 +1,6 @@
 import { query } from '~/server/utils/db'
 import { mapRecipe } from '~/server/utils/mappers'
+import { enrichRecipesIngredientNames } from '~/server/utils/recipe-enrichment'
 
 export default defineEventHandler(async (event) => {
   const queryParams = getQuery(event)
@@ -47,5 +48,5 @@ export default defineEventHandler(async (event) => {
 
   const recipes = await query(sql, params)
 
-  return recipes.map(r => mapRecipe(r as Record<string, unknown>))
+  return enrichRecipesIngredientNames(recipes.map(r => mapRecipe(r as Record<string, unknown>)))
 })

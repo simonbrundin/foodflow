@@ -1,5 +1,6 @@
 import { queryOne, execute } from '~/server/utils/db'
 import { mapRecipe } from '~/server/utils/mappers'
+import { enrichRecipeIngredientNames } from '~/server/utils/recipe-enrichment'
 
 export default defineEventHandler(async (event) => {
   const recipeId = getRouterParam(event, 'id')
@@ -110,5 +111,5 @@ export default defineEventHandler(async (event) => {
     [recipeId]
   )
 
-  return mapRecipe(updated as Record<string, unknown>)
+  return enrichRecipeIngredientNames(mapRecipe(updated as Record<string, unknown>))
 })
