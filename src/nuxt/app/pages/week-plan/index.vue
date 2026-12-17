@@ -695,8 +695,9 @@ function selectRecipeForAdd(recipe: Recipe) {
       title="Lägg till recept"
       size="lg"
     >
-      <div class="space-y-4">
-        <!-- Step 1: Select Recipe -->
+      <template #body>
+        <div class="space-y-4">
+          <!-- Step 1: Select Recipe -->
         <div v-if="!selectedRecipeForAdd">
           <h3 class="mb-3 text-sm font-medium text-gray-700">
             Välj recept
@@ -791,7 +792,8 @@ function selectRecipeForAdd(recipe: Recipe) {
             </p>
           </div>
         </div>
-      </div>
+        </div>
+      </template>
 
       <template
         v-if="selectedRecipeForAdd"
@@ -820,8 +822,9 @@ function selectRecipeForAdd(recipe: Recipe) {
       title="Skapa inköpslista"
       size="xl"
     >
-      <div class="space-y-6">
-        <!-- Store Selection -->
+      <template #body>
+        <div class="space-y-6">
+          <!-- Store Selection -->
         <div v-if="!cartResult">
           <h3 class="mb-3 text-sm font-medium text-gray-700">
             Välj butik
@@ -1015,7 +1018,8 @@ function selectRecipeForAdd(recipe: Recipe) {
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      </template>
 
       <template
         v-if="cartResult"

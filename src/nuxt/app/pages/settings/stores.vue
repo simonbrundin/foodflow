@@ -389,7 +389,8 @@ async function syncProducts() {
 
     <!-- Add Store Modal -->
     <UModal v-model:open="showAddStore" title="Lägg till butik" size="md">
-      <div class="space-y-4">
+      <template #body>
+        <div class="space-y-4">
         <div>
           <label class="mb-1 block text-sm font-medium text-gray-700">Butiksnamn</label>
           <UInput v-model="newStore.name" placeholder="t.ex. ICA Nära" class="w-full" />
@@ -410,7 +411,8 @@ async function syncProducts() {
           <UInput v-model="newStore.address" placeholder="t.ex. Storgatan 1" class="w-full" />
         </div>
         <p v-if="addError" class="text-sm text-red-600">{{ addError }}</p>
-      </div>
+        </div>
+      </template>
       <template #footer>
         <div class="flex justify-end gap-2">
           <UButton variant="ghost" @click="showAddStore = false">Avbryt</UButton>

@@ -453,7 +453,8 @@ async function selectSwapProduct(product: StoreProduct) {
 
     <!-- Product Swap Modal -->
     <UModal v-model:open="showSwapModal" title="Byt produkt" size="lg">
-      <div class="space-y-4">
+      <template #body>
+        <div class="space-y-4">
         <p v-if="swapItem" class="text-sm text-gray-600">
           Byt produkt för {{ swapItem.ingredientTypeName }}
         </p>
@@ -490,7 +491,8 @@ async function selectSwapProduct(product: StoreProduct) {
             <span class="whitespace-nowrap text-sm text-gray-600">{{ product.price.toFixed(2) }} kr</span>
           </button>
         </div>
-      </div>
+        </div>
+      </template>
     </UModal>
   </div>
 </template>

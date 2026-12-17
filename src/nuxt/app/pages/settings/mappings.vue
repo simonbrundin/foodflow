@@ -492,7 +492,8 @@ async function handleImportFile(event: Event) {
       title="Välj ingrediens"
       size="lg"
     >
-      <div class="space-y-3">
+      <template #body>
+        <div class="space-y-3">
         <UInput
           v-model="ingredientSearch"
           placeholder="Sök ingrediens..."
@@ -517,7 +518,8 @@ async function handleImportFile(event: Event) {
             <span class="text-xs text-gray-500">{{ ing.category }}</span>
           </button>
         </div>
-      </div>
+        </div>
+      </template>
     </UModal>
 
     <!-- Product Mapper Modal -->
@@ -527,7 +529,7 @@ async function handleImportFile(event: Event) {
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       >
         <div class="w-full max-w-lg">
-          <ProductMapper
+          <StoreProductMapper
             :ingredient-type="selectedIngredient"
             :stores="stores"
             :mappings="mappings || []"
