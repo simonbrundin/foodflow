@@ -1,12 +1,21 @@
 <script setup lang="ts">
 import type { Store, StoreProduct } from '~/types'
+import { STORE_CHAINS } from '#shared/utils/store-chains'
+import { getErrorMessage } from '~/utils/errors'
 
-const { data: stores } = await useFetch<Store[]>('/api/stores')
+const { data: stores, refresh: refreshStores } = await useFetch<Store[]>('/api/stores')
 
 const selectedStore = ref<Store | null>(null)
 const searchQuery = ref('')
 const isSearching = ref(false)
 const products = ref<StoreProduct[]>([])
+const showAddStore = ref(false)
+const newStore = ref({ name: '', chainId: 'willys', address: '' })
+const addError = ref<string | null>(null)
+const isAddingStore = ref(false)
+const storeActionError = ref<string | null>(null)
+const isSyncing = ref(false)
+const syncMessage = ref('')
 
 // Chain colors
 const chainColors: Record<string, string> = {
@@ -59,18 +68,97 @@ async function searchProducts() {
 function formatPrice(price: number): string {
   return price.toFixed(2) + ' kr'
 }
+async function addStore() {
+  addError.value = null
+  const name = newStore.value.name.trim()
+  if (!name) {
+    addError.value = 'Ange ett butiksnamn'
+    return
+  }
+  isAddingStore.value = true
+  try {
+    await $fetch('/api/stores', {
+      method: 'POST',
+      body: {
+        name,
+        chainId: newStore.value.chainId,
+        address: newStore.value.address.trim() || undefined
+      }
+    })
+    showAddStore.value = false
+    newStore.value = { name: '', chainId: 'willys', address: '' }
+    await refreshStores()
+  } catch (caughtError: unknown) {
+    addError.value = getErrorMessage(caughtError, 'Kunde inte lägga till butik')
+  } finally {
+    isAddingStore.value = false
+  }
+}
+
+async function removeStore(store: Store) {
+  if (typeof window !== 'undefined' && !window.confirm(`Ta bort butiken ${store.name}?`)) return
+  storeActionError.value = null
+  try {
+    await $fetch(`/api/stores/${store.id}`, { method: 'DELETE' })
+    if (selectedStore.value?.id === store.id) {
+      selectedStore.value = null
+      products.value = []
+    }
+    await refreshStores()
+  } catch (caughtError: unknown) {
+    storeActionError.value = getErrorMessage(caughtError, 'Kunde inte ta bort butik')
+  }
+}
+
+async function syncProducts() {
+  if (!selectedStore.value) return
+  isSyncing.value = true
+  syncMessage.value = ''
+  storeActionError.value = null
+  try {
+    const result = await $fetch<{ syncedProducts: number, errors: string[] }>(
+      `/api/stores/${selectedStore.value.id}/products/sync`,
+      {
+        method: 'POST',
+        body: { queries: ['mjölk', 'pasta', 'ägg'], limit: 20 }
+      }
+    )
+    let message = `Synkade ${result.syncedProducts} produkter`
+    if (result.errors.length > 0) message += ` (${result.errors.length} anrop misslyckades)`
+    syncMessage.value = message
+    await refreshStores()
+    if (searchQuery.value.trim()) await searchProducts()
+  } catch (caughtError: unknown) {
+    storeActionError.value = getErrorMessage(caughtError, 'Kunde inte synkronisera produkter')
+  } finally {
+    isSyncing.value = false
+  }
+}
+
 </script>
 
 <template>
   <div class="space-y-6">
-    <div>
-      <h1 class="text-2xl font-bold text-gray-900">
-        Butiker
-      </h1>
-      <p class="mt-1 text-sm text-gray-500">
-        Hantera dina matbutiker och sök produkter
-      </p>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">
+          Butiker
+        </h1>
+        <p class="mt-1 text-sm text-gray-500">
+          Hantera dina matbutiker och sök produkter
+        </p>
+      </div>
+      <UButton
+        color="primary"
+        icon="i-lucide-plus"
+        @click="showAddStore = true"
+      >
+        Lägg till butik
+      </UButton>
     </div>
+    <p v-if="storeActionError" class="text-sm text-red-600">
+      {{ storeActionError }}
+    </p>
 
     <!-- Store Cards -->
     <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -96,6 +184,14 @@ function formatPrice(price: number): string {
               {{ store.chainId }}
             </p>
           </div>
+          <UButton
+            size="xs"
+            variant="ghost"
+            color="error"
+            icon="i-lucide-trash-2"
+            aria-label="Ta bort butik"
+            @click.stop="removeStore(store)"
+          />
           <UIcon
             v-if="selectedStore?.id === store.id"
             name="i-lucide-check-circle"
@@ -160,6 +256,23 @@ function formatPrice(price: number): string {
               {{ term }}
             </UButton>
           </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <UButton
+              variant="outline"
+              size="sm"
+              :loading="isSyncing"
+              icon="i-lucide-refresh-cw"
+              @click="syncProducts"
+            >
+              Synkronisera produkter
+            </UButton>
+            <span v-if="selectedStore.lastScraped" class="text-xs text-gray-500">
+              Senast synkad: {{ new Date(selectedStore.lastScraped).toLocaleString('sv-SE') }}
+            </span>
+          </div>
+          <p v-if="syncMessage" class="text-sm text-gray-600">
+            {{ syncMessage }}
+          </p>
         </div>
       </UCard>
 
@@ -273,5 +386,37 @@ function formatPrice(price: number): string {
         </div>
       </div>
     </UCard>
+
+    <!-- Add Store Modal -->
+    <UModal v-model:open="showAddStore" title="Lägg till butik" size="md">
+      <div class="space-y-4">
+        <div>
+          <label class="mb-1 block text-sm font-medium text-gray-700">Butiksnamn</label>
+          <UInput v-model="newStore.name" placeholder="t.ex. ICA Nära" class="w-full" />
+        </div>
+        <div>
+          <label class="mb-1 block text-sm font-medium text-gray-700">Kedja</label>
+          <select
+            v-model="newStore.chainId"
+            class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+          >
+            <option v-for="chain in STORE_CHAINS" :key="chain.id" :value="chain.id">
+              {{ chain.name }}
+            </option>
+          </select>
+        </div>
+        <div>
+          <label class="mb-1 block text-sm font-medium text-gray-700">Adress (valfritt)</label>
+          <UInput v-model="newStore.address" placeholder="t.ex. Storgatan 1" class="w-full" />
+        </div>
+        <p v-if="addError" class="text-sm text-red-600">{{ addError }}</p>
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <UButton variant="ghost" @click="showAddStore = false">Avbryt</UButton>
+          <UButton color="primary" :loading="isAddingStore" @click="addStore">Lägg till</UButton>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

@@ -42,7 +42,7 @@ specs/
 | project-overview | in-progress | Arkitekturen är byggd; P1/P2 kvar enligt wikin |
 | recipe-database | implemented | CRUD, sökning, filtrering, prisberäkning |
 | week-planning | implemented | Veckoplan med dag/måltid/person, ISO-veckor, navigering, kopiera/radera, drag-and-drop, portioner |
-| store-integration | in-progress | Butiker och produkter seedas och söks; ingen scraping |
+| store-integration | implemented | CRUD, produktsök, manuell synk mot Willys/Hemköp/Coop (ICA bot-skydd ger 502), jämförelsepris |
 | product-mapping | implemented | Mappning per ingrediens/butik, sparas vid varukorgsköp |
 | shopping-cart | implemented | Generera från veckoplan, kvantiteter, priser, produktbyte, köpt-markering, export, dubblett-aggregering |
 | recipe-import | implemented | URL-import (JSON-LD) och AI-import |

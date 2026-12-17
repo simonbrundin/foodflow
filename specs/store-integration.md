@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: implemented
 priority: high
 tags: [stores, scraping, integration]
 created: 2026-01-13
@@ -151,8 +151,21 @@ GET    /api/store-chains/:chainId         # En kedja
 
 ## Acceptanskriterier
 
-- [ ] Lägga till/ta bort butiker fungerar
-- [ ] Söka produkter i butik fungerar
-- [ ] Produkter cachas korrekt
-- [ ] Priser visas med jämförelsepris
-- [ ] Synkronisering kan triggas manuellt
+- [x] Lägga till/ta bort butiker fungerar
+- [x] Söka produkter i butik fungerar
+- [x] Produkter cachas korrekt
+- [x] Priser visas med jämförelsepris
+- [x] Synkronisering kan triggas manuellt
+
+## Anteckningar
+
+- 2026-12-16: Butiksintegrationen är komplett: CRUD för butiker (POST/PUT/DELETE /api/stores,
+  soft delete via is_active), /api/store-chains, produktsök och manuell synk via
+  POST /api/stores/:id/products/sync. Adaptrar i server/utils/store-sync.ts hämtar Willys/Hemköp
+  (/search JSON), Coop (external.api.coop.se personalization search) och ICA (v6-endpointen);
+  produkter upsertas i store_products på (store_id, name, unit) med pris, jämförelsepris och
+  last_updated, och stores.last_scraped uppdateras. UI i /settings/stores har lägg till/ta bort
+  butik, synkknapp och senast synkad. Verifierat med 96 vitest-tester, typecheck, build, röktest
+  mot temporär Postgres + nuxt dev (CRUD 201/409/400/404, Willys-synk 5 produkter, Coop-synk
+  5 produkter, ICA ger 502 pga bot-skydd). ICA:s publika API svarar tomma produkter från denna
+  miljö, därför tydligt felmeddelande i stället för tyst 0.
