@@ -192,3 +192,9 @@ button {
 .dark-theme .hero-panel .bg-white {
   background-color: #FFFFFF !important;
 }
+
+/* Reka UI-poppers (t.ex. USelect) renderas i en portal med z-index: auto.
+   Lyft dem över sidans modaler/overlays (z-50) så listor syns och går att välja. */
+[data-reka-popper-content-wrapper] {
+  z-index: 70 !important;
+}
