@@ -2,6 +2,8 @@ import { query } from '~/server/utils/db'
 import { mapRecipe } from '~/server/utils/mappers'
 import { calculateIngredientPrice } from '#shared/utils/pricing'
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   const queryParams = getQuery(event)
@@ -34,10 +36,12 @@ export default defineEventHandler(async (event) => {
   // vilket gjorde totalPrice till priset för en fjärdedels recept.
   const requestedServings = Number(queryParams.servings) || recipe.servings || 1
 
-  // Get all ingredient type IDs from the recipe
+  // Get all ingredient type IDs from the recipe. Importer kan lämna kvar
+  // ingrediensnamn som id när en ingredienstyp inte matchats - filtrera bort
+  // dem innan Postgres uuid-jämförelsen så prisberäkningen inte kraschar.
   const ingredientTypeIds = recipe.ingredients
     .map(ing => ing.ingredientTypeId)
-    .filter(Boolean) as string[]
+    .filter(id => Boolean(id) && UUID_RE.test(id))
 
   if (!ingredientTypeIds.length) {
     return {
