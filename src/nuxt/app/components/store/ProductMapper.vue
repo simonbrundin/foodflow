@@ -1,67 +1,96 @@
 <script setup lang="ts">
 import type { ProductMapping, IngredientType, Store, StoreProduct } from '~/types'
-import { computed, onMounted, ref, watch } from 'vue'
-import { $fetch, useFetch } from '#imports'
+import { computed, ref, watch } from 'vue'
+import { $fetch } from '#imports'
+import { getErrorMessage } from '~/utils/errors'
+import { resolveDefaultStoreId } from '#shared/utils/default-store'
 
 interface Props {
   ingredientType: IngredientType
   stores: Store[]
   mappings: ProductMapping[]
+  defaultStoreId?: string
 }
 
 const props = defineProps<Props>()
 const emit = defineEmits<{
   saved: [mapping: ProductMapping]
   close: []
+  skip: [storeId: string]
 }>()
 
-const selectedStoreId = ref(props.stores[0]?.id || '')
+const selectedStoreId = ref(resolveDefaultStoreId(props.stores, props.defaultStoreId))
 const searchQuery = ref(props.ingredientType.name)
 const isSearching = ref(false)
+const hasSearched = ref(false)
+const searchError = ref('')
 const searchResults = ref<StoreProduct[]>([])
 const selectedProduct = ref<StoreProduct | null>(null)
+const existingMappings = ref<ProductMapping[]>([])
+const isSaving = ref(false)
+const saveError = ref('')
 const storeOptions = computed(() => props.stores.map(store => ({
   label: store.name,
   value: store.id
 })))
 
-onMounted(() => {
-  searchProducts()
-})
+let searchRequestId = 0
+let mappingsRequestId = 0
 
-watch(selectedStoreId, () => {
-  searchProducts()
-})
-
-// Fetch mappings for this ingredient type
-const { data: existingMappings } = await useFetch<ProductMapping[]>(
-  `/api/mappings/${props.ingredientType.id}`
-)
+async function loadExistingMappings() {
+  const requestId = ++mappingsRequestId
+  try {
+    const result = await $fetch<ProductMapping[]>(`/api/mappings/${props.ingredientType.id}`)
+    if (requestId !== mappingsRequestId) return
+    existingMappings.value = result
+  } catch (error) {
+    console.error('Failed to load existing mappings:', error)
+    if (requestId === mappingsRequestId) existingMappings.value = []
+  }
+}
 
 async function searchProducts() {
-  if (!selectedStoreId.value || !searchQuery.value) return
+  const query = searchQuery.value.trim()
+  const requestId = ++searchRequestId
+
+  if (!selectedStoreId.value || !query) {
+    searchResults.value = []
+    hasSearched.value = false
+    searchError.value = ''
+    isSearching.value = false
+    return
+  }
 
   isSearching.value = true
+  hasSearched.value = false
+  searchError.value = ''
   try {
     const response = await $fetch<StoreProduct[]>('/api/stores/search', {
       method: 'POST',
       body: {
         storeId: selectedStoreId.value,
-        searchQuery: searchQuery.value
+        searchQuery: query
       }
     })
+    if (requestId !== searchRequestId) return
     searchResults.value = response
+    hasSearched.value = true
   } catch (error) {
+    if (requestId !== searchRequestId) return
     console.error('Search failed:', error)
     searchResults.value = []
+    searchError.value = getErrorMessage(error, 'Kunde inte söka produkter')
+    hasSearched.value = true
   } finally {
-    isSearching.value = false
+    if (requestId === searchRequestId) isSearching.value = false
   }
 }
 
 async function saveMapping() {
-  if (!selectedProduct.value || !selectedStoreId.value) return
+  if (!selectedProduct.value || !selectedStoreId.value || isSaving.value) return
 
+  isSaving.value = true
+  saveError.value = ''
   try {
     const mapping = await $fetch<ProductMapping>('/api/mappings', {
       method: 'POST',
@@ -75,12 +104,37 @@ async function saveMapping() {
     emit('saved', mapping)
     selectedProduct.value = null
   } catch (error) {
-    console.error('Failed to save mapping:', error)
+    saveError.value = getErrorMessage(error, 'Kunde inte spara mappningen')
+  } finally {
+    isSaving.value = false
   }
 }
 
 function selectProduct(product: StoreProduct) {
   selectedProduct.value = product
+}
+
+watch(selectedStoreId, () => {
+  selectedProduct.value = null
+  searchProducts()
+})
+
+watch(() => props.ingredientType.id, () => {
+  clearSearchError()
+  const previousStoreId = selectedStoreId.value
+  selectedStoreId.value = resolveDefaultStoreId(props.stores, props.defaultStoreId)
+  searchQuery.value = props.ingredientType.name
+  selectedProduct.value = null
+  saveError.value = ''
+  searchResults.value = []
+  hasSearched.value = false
+  existingMappings.value = []
+  loadExistingMappings()
+  if (selectedStoreId.value === previousStoreId) searchProducts()
+}, { immediate: true })
+
+function clearSearchError() {
+  searchError.value = ''
 }
 </script>
 
@@ -135,9 +189,25 @@ function selectProduct(product: StoreProduct) {
             class="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2"
           >
             <div>
-              <span class="font-medium">{{ mapping.storeName }}</span>
-              <span class="mx-2 text-gray-400">→</span>
-              <span>{{ mapping.storeProductName }}</span>
+              <div>
+                <span class="font-medium">{{ mapping.storeName }}</span>
+                <span class="mx-2 text-gray-400">→</span>
+                <span>{{ mapping.storeProductName }}</span>
+              </div>
+              <p
+                v-if="mapping.productPrice !== undefined || mapping.pricePerKg !== undefined"
+                class="text-xs text-gray-500"
+              >
+                <template v-if="mapping.productPrice !== undefined">
+                  {{ mapping.productPrice.toFixed(2) }} kr
+                </template>
+                <template v-if="mapping.productPrice !== undefined && mapping.pricePerKg !== undefined">
+                  •
+                </template>
+                <template v-if="mapping.pricePerKg !== undefined">
+                  {{ mapping.pricePerKg.toFixed(2) }} kr/kg
+                </template>
+              </p>
             </div>
             <UBadge
               v-if="mapping.isDefault"
@@ -172,13 +242,21 @@ function selectProduct(product: StoreProduct) {
         </div>
       </div>
 
+      <UAlert
+        v-if="searchError"
+        color="error"
+        variant="soft"
+        class="mb-4"
+        :description="searchError"
+      />
+
       <!-- Search results -->
       <div
         v-if="searchResults.length > 0"
         class="mb-4 space-y-2"
       >
         <h4 class="text-sm font-medium text-gray-700">
-          Resultat (sorterade på jämförelsepris)
+          Resultat ({{ searchResults.length }}) – sorterade på jämförelsepris
         </h4>
         <div class="max-h-60 overflow-y-auto rounded-lg border">
           <button
@@ -217,6 +295,13 @@ function selectProduct(product: StoreProduct) {
         </div>
       </div>
 
+      <p
+        v-else-if="hasSearched && !isSearching && !searchError"
+        class="mb-4 rounded-lg bg-gray-50 p-4 text-center text-sm text-gray-500"
+      >
+        Inga produkter hittades. Prova en annan sökterm.
+      </p>
+
       <!-- Selected product -->
       <div
         v-if="selectedProduct"
@@ -231,30 +316,50 @@ function selectProduct(product: StoreProduct) {
               {{ selectedProduct.name }}
             </p>
             <p class="text-sm text-emerald-700">
-              {{ selectedProduct.brand || 'Ingen märke' }} •
+              {{ selectedProduct.brand || 'Inget märke' }} •
               {{ selectedProduct.price.toFixed(2) }} kr/{{ selectedProduct.unit }} •
               {{ selectedProduct.pricePerKg.toFixed(2) }} kr/kg
             </p>
           </div>
         </div>
       </div>
+
+      <UAlert
+        v-if="saveError"
+        color="error"
+        variant="soft"
+        class="mt-4"
+        :description="saveError"
+      />
     </div>
 
     <!-- Footer -->
-    <div class="flex justify-end gap-2 border-t px-6 py-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t px-6 py-4">
       <UButton
         variant="ghost"
-        @click="emit('close')"
+        :disabled="isSaving"
+        @click="emit('skip', selectedStoreId)"
       >
-        Avbryt
+        Hoppa över
       </UButton>
-      <UButton
-        color="primary"
-        :disabled="!selectedProduct"
-        @click="saveMapping"
-      >
-        Spara mappning
-      </UButton>
+      <span class="hidden text-xs text-gray-400 sm:inline">Efter sparning öppnas nästa omappade ingrediens</span>
+      <div class="flex gap-2">
+        <UButton
+          variant="ghost"
+          :disabled="isSaving"
+          @click="emit('close')"
+        >
+          Avbryt
+        </UButton>
+        <UButton
+          color="primary"
+          :loading="isSaving"
+          :disabled="!selectedProduct || isSaving"
+          @click="saveMapping"
+        >
+          Spara mappning
+        </UButton>
+      </div>
     </div>
   </div>
 </template>

@@ -223,6 +223,14 @@ export function mapProductMapping(row: Record<string, unknown>): ProductMapping 
     storeName: row.store_name ? String(row.store_name) : undefined,
     storeProductId: String(row.store_product_id),
     storeProductName: row.store_product_name ? String(row.store_product_name) : undefined,
+    productBrand: row.product_brand ? String(row.product_brand) : undefined,
+    productPrice: row.product_price !== undefined && row.product_price !== null
+      ? Number(row.product_price)
+      : undefined,
+    pricePerKg: row.price_per_kg !== undefined && row.price_per_kg !== null
+      ? Number(row.price_per_kg)
+      : undefined,
+    productUnit: row.product_unit ? String(row.product_unit) : undefined,
     isDefault: Boolean(row.is_default),
     priority: Number(row.priority),
     notes: row.notes ? String(row.notes) : undefined,

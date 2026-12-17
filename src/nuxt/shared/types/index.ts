@@ -208,6 +208,10 @@ export interface ProductMapping {
   storeName?: string
   storeProductId: string
   storeProductName?: string
+  productBrand?: string
+  productPrice?: number
+  pricePerKg?: number
+  productUnit?: string
   isDefault: boolean
   priority: number
   notes?: string

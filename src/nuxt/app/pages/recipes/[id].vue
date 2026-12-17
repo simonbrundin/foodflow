@@ -560,17 +560,15 @@ async function handleRemoveFromPlan(entryId: string) {
         v-if="isEditing && editError"
         color="error"
         variant="soft"
-      >
-        {{ editError }}
-      </UAlert>
+        :description="editError"
+      />
 
       <UAlert
         v-if="duplicateError"
         color="error"
         variant="soft"
-      >
-        {{ duplicateError }}
-      </UAlert>
+        :description="duplicateError"
+      />
 
       <div class="grid gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(22rem,0.92fr)] lg:items-center">
         <!-- Hero Image -->
@@ -1219,9 +1217,8 @@ async function handleRemoveFromPlan(entryId: string) {
               v-if="deleteError"
               color="error"
               variant="soft"
-            >
-              {{ deleteError }}
-            </UAlert>
+              :description="deleteError"
+            />
           </div>
 
           <div class="flex flex-col-reverse gap-3 border-t border-slate-700/80 bg-slate-950/40 px-5 py-4 sm:flex-row sm:justify-end sm:px-7">

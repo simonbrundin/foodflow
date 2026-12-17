@@ -176,9 +176,8 @@ async function createRecipe() {
       v-if="error"
       color="error"
       variant="soft"
-    >
-      {{ error }}
-    </UAlert>
+      :description="error"
+    />
 
     <UCard class="surface-card border-0">
       <div class="space-y-4">

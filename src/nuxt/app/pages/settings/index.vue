@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Store } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
 
 const tabs = [
@@ -13,8 +14,44 @@ const apiKeyInput = ref('')
 const isSaving = ref(false)
 const saveMessage = ref('')
 
-// Load current settings
-const { data: settings, refresh: refreshSettings } = await useFetch('/api/settings')
+// Load current settings and stores
+const { data: settings, refresh: refreshSettings } = await useFetch<Record<string, { value: string, masked: boolean }>>('/api/settings')
+const { data: stores } = await useFetch<Store[]>('/api/stores')
+
+// Standardbutik
+const defaultStoreId = ref(settings.value?.default_store_id?.value || '')
+const isSavingDefaultStore = ref(false)
+const defaultStoreMessage = ref('')
+const defaultStoreError = ref('')
+const storeOptions = computed(() => (stores.value || []).map(store => ({
+  label: store.name,
+  value: store.id
+})))
+
+async function saveDefaultStore() {
+  if (!defaultStoreId.value) return
+
+  isSavingDefaultStore.value = true
+  defaultStoreMessage.value = ''
+  defaultStoreError.value = ''
+
+  try {
+    await $fetch('/api/settings', {
+      method: 'PUT',
+      body: {
+        key: 'default_store_id',
+        value: defaultStoreId.value,
+        description: 'Standardbutik för mappningar och inköpslistor'
+      }
+    })
+    defaultStoreMessage.value = 'Standardbutik sparad!'
+    await refreshSettings()
+  } catch (caughtError: unknown) {
+    defaultStoreError.value = getErrorMessage(caughtError, 'Kunde inte spara standardbutiken')
+  } finally {
+    isSavingDefaultStore.value = false
+  }
+}
 
 // Check if OpenAI key is configured
 const hasApiKey = computed(() => {
@@ -105,6 +142,66 @@ async function testApiKey() {
       </NuxtLink>
     </div>
 
+    <!-- Standardbutik -->
+    <UCard class="surface-card border-0">
+      <div class="space-y-4">
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-100">
+            <UIcon
+              name="i-lucide-store"
+              class="h-5 w-5 text-emerald-600"
+            />
+          </div>
+          <div>
+            <h3 class="font-medium text-gray-900">
+              Standardbutik
+            </h3>
+            <p class="text-sm text-gray-500">
+              Förvald butik när du mappar produkter och skapar inköpslistor
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div class="flex-1 space-y-1.5">
+            <label class="block text-sm font-medium text-gray-700">Butik</label>
+            <USelect
+              v-model="defaultStoreId"
+              :items="storeOptions"
+              placeholder="Välj butik"
+              class="w-full"
+              :disabled="!storeOptions.length"
+            />
+          </div>
+          <UButton
+            color="primary"
+            :loading="isSavingDefaultStore"
+            :disabled="!defaultStoreId || defaultStoreId === (settings?.default_store_id?.value || '')"
+            @click="saveDefaultStore"
+          >
+            Spara standardbutik
+          </UButton>
+        </div>
+
+        <UAlert
+          v-if="defaultStoreError"
+          color="error"
+          variant="soft"
+          :description="defaultStoreError"
+        />
+        <UAlert
+          v-if="defaultStoreMessage"
+          color="success"
+          variant="soft"
+          :description="defaultStoreMessage"
+        />
+
+        <p class="text-xs text-gray-400">
+          Används som förvald butik i produktmappningen och när du skapar en inköpslista från veckoplanen.
+        </p>
+      </div>
+    </UCard>
+
     <!-- API Key Card -->
     <UCard class="surface-card border-0">
       <div class="space-y-4">
@@ -194,9 +291,8 @@ async function testApiKey() {
           v-if="saveMessage"
           color="info"
           variant="soft"
-        >
-          {{ saveMessage }}
-        </UAlert>
+          :description="saveMessage"
+        />
 
         <!-- Help text -->
         <p class="text-xs text-gray-400">

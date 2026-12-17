@@ -1,4 +1,4 @@
-import { execute } from '~/server/utils/db'
+import { execute, queryOne } from '~/server/utils/db'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -9,6 +9,16 @@ export default defineEventHandler(async (event) => {
       statusCode: 400,
       message: 'Key and value are required'
     })
+  }
+
+  if (key === 'default_store_id') {
+    const store = await queryOne<{ id: string }>(
+      'SELECT id FROM stores WHERE id::text = $1 AND is_active = true',
+      [String(value)]
+    )
+    if (!store) {
+      throw createError({ statusCode: 400, message: 'Standardbutiken finns inte' })
+    }
   }
 
   // Sensitive keys

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { ProductMapping, IngredientType, Store } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
+import { resolveDefaultStoreId } from '#shared/utils/default-store'
 
 const search = ref('')
 const showMapper = ref(false)
 const selectedIngredient = ref<IngredientType | null>(null)
+const lastUsedStoreId = ref<string | null>(null)
 const showIngredientPicker = ref(false)
 const ingredientSearch = ref('')
 const actionMessage = ref('')
@@ -17,17 +19,32 @@ const importFileInput = ref<HTMLInputElement | null>(null)
 const { data: mappings, refresh: refreshMappings } = await useFetch<ProductMapping[]>('/api/mappings')
 const { data: ingredients } = await useFetch<IngredientType[]>('/api/ingredient-types')
 const { data: stores } = await useFetch<Store[]>('/api/stores')
+const { data: settings } = await useFetch<Record<string, { value: string, masked: boolean }>>('/api/settings')
 
-// Get mapped ingredient IDs
+// Standardbutik från inställningarna (annars första butiken)
+const defaultStoreId = computed(() =>
+  resolveDefaultStoreId(stores.value || [], settings.value?.default_store_id?.value)
+)
+const defaultStoreName = computed(() =>
+  (stores.value || []).find(store => store.id === defaultStoreId.value)?.name
+)
+const mapperStoreId = computed(() => lastUsedStoreId.value || defaultStoreId.value)
+
+// Ingredienser som saknar mappning i standardbutiken
 const mappedIngredientIds = computed(() => {
-  return new Set((mappings.value || []).map(m => m.ingredientTypeId))
+  const storeId = defaultStoreId.value
+  return new Set(
+    (mappings.value || [])
+      .filter(m => !storeId || m.storeId === storeId)
+      .map(m => m.ingredientTypeId)
+  )
 })
 
 // Get unmapped ingredients
 const unmappedIngredients = computed(() => {
-  return (ingredients.value || []).filter(
-    ing => !mappedIngredientIds.value.has(ing.id)
-  )
+  return (ingredients.value || [])
+    .filter(ing => !mappedIngredientIds.value.has(ing.id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'sv'))
 })
 
 // Filter mapped ingredients for search
@@ -54,9 +71,17 @@ const mappingsByIngredient = computed(() => {
   return groups
 })
 
+const sortedIngredients = computed(() => {
+  return [...(ingredients.value || [])].sort((a, b) => {
+    const aMapped = mappedIngredientIds.value.has(a.id) ? 1 : 0
+    const bMapped = mappedIngredientIds.value.has(b.id) ? 1 : 0
+    return aMapped - bMapped || a.name.localeCompare(b.name, 'sv')
+  })
+})
+
 const filteredIngredients = computed(() => {
   const query = ingredientSearch.value.trim().toLowerCase()
-  const list = ingredients.value || []
+  const list = sortedIngredients.value
   if (!query) return list
   return list.filter(ing =>
     ing.name.toLowerCase().includes(query)
@@ -64,33 +89,75 @@ const filteredIngredients = computed(() => {
   )
 })
 
-function openMapper(ingredient?: IngredientType) {
+function openMapper(ingredient?: IngredientType, storeId?: string | null) {
   if (!ingredient) {
     ingredientSearch.value = ''
     showIngredientPicker.value = true
     return
   }
+  if (storeId !== undefined) lastUsedStoreId.value = storeId
   selectedIngredient.value = ingredient
   showMapper.value = true
 }
 
 function pickIngredient(ingredient: IngredientType) {
   showIngredientPicker.value = false
-  openMapper(ingredient)
+  openMapper(ingredient, null)
 }
 
 function closeMapper() {
   showMapper.value = false
   selectedIngredient.value = null
+  lastUsedStoreId.value = null
 }
 
 function findIngredientById(ingredientId: string): IngredientType | undefined {
   return ingredients.value?.find((ingredient: IngredientType) => ingredient.id === ingredientId)
 }
 
-async function handleMappingSaved(_mapping: ProductMapping) {
-  await refreshMappings()
+function findNextUnmappedIngredient(currentId: string, storeId: string): IngredientType | undefined {
+  const mapped = new Set(
+    (mappings.value || [])
+      .filter(m => m.storeId === storeId)
+      .map(m => m.ingredientTypeId)
+  )
+  const current = ingredients.value?.find(ingredient => ingredient.id === currentId)
+  const candidates = [...(ingredients.value || [])]
+    .filter(ingredient => !mapped.has(ingredient.id) && ingredient.id !== currentId)
+    .sort((a, b) => a.name.localeCompare(b.name, 'sv'))
+
+  if (candidates.length === 0) return undefined
+  if (!current) return candidates[0]
+  return candidates.find(candidate => candidate.name.localeCompare(current.name, 'sv') > 0)
+    ?? candidates[0]
+}
+
+function advanceToNextUnmapped(ingredientId: string, storeId: string) {
+  const next = findNextUnmappedIngredient(ingredientId, storeId)
+  if (next) {
+    openMapper(next, storeId)
+    return
+  }
   closeMapper()
+  const storeName = (stores.value || []).find(store => store.id === storeId)?.name
+  actionMessage.value = storeName
+    ? `Inga fler omappade ingredienser i ${storeName}.`
+    : 'Inga fler omappade ingredienser.'
+}
+
+async function handleMappingSaved(mapping: ProductMapping) {
+  actionError.value = ''
+  actionMessage.value = `Mappade ${mapping.ingredientTypeName || 'ingrediensen'} → ${mapping.storeProductName || 'produkten'}`
+  lastUsedStoreId.value = mapping.storeId
+  await refreshMappings()
+  advanceToNextUnmapped(mapping.ingredientTypeId, mapping.storeId)
+}
+
+function handleSkip(storeId?: string) {
+  if (!selectedIngredient.value) return
+  const activeStoreId = storeId || lastUsedStoreId.value || defaultStoreId.value
+  lastUsedStoreId.value = activeStoreId
+  advanceToNextUnmapped(selectedIngredient.value.id, activeStoreId)
 }
 
 async function deleteMapping(id: string) {
@@ -238,7 +305,7 @@ async function handleImportFile(event: Event) {
               {{ unmappedIngredients.length }}
             </p>
             <p class="text-sm text-gray-500">
-              Omappade
+              Omappade{{ defaultStoreName ? ` i ${defaultStoreName}` : '' }}
             </p>
           </div>
         </div>
@@ -269,16 +336,14 @@ async function handleImportFile(event: Event) {
       v-if="actionError"
       color="error"
       variant="soft"
-    >
-      {{ actionError }}
-    </UAlert>
+      :description="actionError"
+    />
     <UAlert
       v-if="actionMessage"
       color="success"
       variant="soft"
-    >
-      {{ actionMessage }}
-    </UAlert>
+      :description="actionMessage"
+    />
 
     <!-- Search & Add -->
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -344,7 +409,7 @@ async function handleImportFile(event: Event) {
         />
         <div class="flex-1">
           <h4 class="font-medium text-amber-900">
-            Ingredienser utan mappning ({{ unmappedIngredients.length }})
+            Ingredienser utan mappning{{ defaultStoreName ? ` i ${defaultStoreName}` : '' }} ({{ unmappedIngredients.length }})
           </h4>
           <div class="mt-2 flex flex-wrap gap-2">
             <UButton
@@ -444,9 +509,13 @@ async function handleImportFile(event: Event) {
                     {{ mapping.storeProductName }}
                   </p>
                   <p class="text-sm text-gray-500">
-                    {{ mapping.productBrand || 'Ingen märke' }} •
-                    {{ mapping.productPrice?.toFixed(2) }} kr •
-                    {{ mapping.pricePerKg?.toFixed(2) }} kr/kg
+                    {{ mapping.productBrand || 'Inget märke' }}
+                    <template v-if="mapping.productPrice !== undefined">
+                      • {{ mapping.productPrice.toFixed(2) }} kr
+                    </template>
+                    <template v-if="mapping.pricePerKg !== undefined">
+                      • {{ mapping.pricePerKg.toFixed(2) }} kr/kg
+                    </template>
                   </p>
                 </div>
               </div>
@@ -515,7 +584,13 @@ async function handleImportFile(event: Event) {
             @click="pickIngredient(ing)"
           >
             <span class="font-medium text-gray-900">{{ ing.name }}</span>
-            <span class="text-xs text-gray-500">{{ ing.category }}</span>
+            <span class="text-xs text-gray-500">
+              {{ ing.category }}
+              <span
+                v-if="!mappedIngredientIds.has(ing.id)"
+                class="ml-2 text-amber-600"
+              >· omappad</span>
+            </span>
           </button>
         </div>
         </div>
@@ -533,8 +608,10 @@ async function handleImportFile(event: Event) {
             :ingredient-type="selectedIngredient"
             :stores="stores"
             :mappings="mappings || []"
+            :default-store-id="mapperStoreId"
             @saved="handleMappingSaved"
             @close="closeMapper"
+            @skip="handleSkip"
           />
         </div>
       </div>

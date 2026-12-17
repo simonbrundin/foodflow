@@ -3,6 +3,7 @@ import type { Recipe, Store, StoreProduct, WeekPlan, WeekPlanRecipe } from '~/ty
 import draggable from 'vuedraggable'
 import { allUnmappedIngredientsSelected, estimateSelectedProductsPrice } from '#shared/utils/cart-selection'
 import { getIsoWeek, isSameLocalDate, shiftIsoWeek } from '#shared/utils/iso-week'
+import { resolveDefaultStoreId } from '#shared/utils/default-store'
 import { roundPrice } from '#shared/utils/pricing'
 import { getBucketRecipes, moveWeekPlanRecipe } from '#shared/utils/week-plan-order'
 
@@ -68,6 +69,7 @@ const { data: weekPlan, refresh: refreshWeekPlan, pending: weekPlanPending } = a
 )
 const { data: allRecipes } = await useFetch<Recipe[]>('/api/recipes')
 const { data: stores } = await useFetch<Store[]>('/api/stores')
+const { data: settings } = await useFetch<Record<string, { value: string, masked: boolean }>>('/api/settings')
 
 const showCartGenerator = ref(false)
 const selectedDay = ref<number>(0)
@@ -296,7 +298,10 @@ function resetCartPreview() {
 
 async function openCartGenerator() {
   if (!stores?.value?.length) return
-  selectedStoreId.value = stores.value[0]?.id || ''
+  selectedStoreId.value = resolveDefaultStoreId(
+    stores.value || [],
+    settings.value?.default_store_id?.value
+  )
   resetCartPreview()
   showCartGenerator.value = true
 }
