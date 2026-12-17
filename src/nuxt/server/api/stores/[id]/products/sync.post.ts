@@ -2,8 +2,8 @@ import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { execute, queryOne } from '~/server/utils/db'
 import { searchStoreProducts } from '~/server/utils/store-sync'
 import type { SyncedProduct } from '~/server/utils/store-sync'
+import { upsertStoreProduct } from '~/server/utils/store-products'
 import { isValidStoreChain } from '#shared/utils/store-chains'
-import { randomUUID } from 'crypto'
 
 interface SyncBody {
   queries?: unknown
@@ -76,38 +76,7 @@ export default defineEventHandler(async (event) => {
   }
   const syncedAt = new Date().toISOString()
   for (const product of byKey.values()) {
-    await execute(
-      `INSERT INTO store_products (id, store_id, external_id, name, brand, category, price, unit, price_per_kg, price_per_liter, image_url, product_url, in_stock, is_available, last_updated)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, true, $14)
-       ON CONFLICT (store_id, name, unit) DO UPDATE SET
-         external_id = EXCLUDED.external_id,
-         brand = EXCLUDED.brand,
-         category = EXCLUDED.category,
-         price = EXCLUDED.price,
-         price_per_kg = EXCLUDED.price_per_kg,
-         price_per_liter = EXCLUDED.price_per_liter,
-         image_url = EXCLUDED.image_url,
-         product_url = EXCLUDED.product_url,
-         in_stock = EXCLUDED.in_stock,
-         is_available = true,
-         last_updated = EXCLUDED.last_updated`,
-      [
-        randomUUID(),
-        storeId,
-        product.externalId ?? null,
-        product.name,
-        product.brand ?? null,
-        product.category ?? null,
-        product.price,
-        product.unit || 'st',
-        product.pricePerKg ?? product.price,
-        product.pricePerLiter ?? null,
-        product.imageUrl ?? null,
-        product.productUrl ?? null,
-        product.inStock,
-        syncedAt
-      ]
-    )
+    await upsertStoreProduct(storeId, product, syncedAt)
   }
   await execute('UPDATE stores SET last_scraped = $1 WHERE id = $2', [syncedAt, storeId])
   return { success: true, storeId, chainId, syncedProducts: byKey.size, queries, errors }
