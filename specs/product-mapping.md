@@ -122,16 +122,17 @@ function findProductSuggestions(ingredientType, store) {
 
 ```
 GET    /api/mappings                           # Alla mappningar
-GET    /api/mappings/ingredient/:typeId         # Mappningar för en ingredienstyp
+GET    /api/mappings/:ingredientTypeId         # Mappningar för en ingredienstyp
 GET    /api/mappings/store/:storeId             # Mappningar för en butik
-GET    /api/mappings/suggest/:ingredientTypeId  # Få förslag för mappning
+GET    /api/mappings/suggest/:ingredientTypeId  # Få förslag för mappning (valfri ?storeId=)
+
+The following endpoint supports ?format=json (default) or ?format=csv:
+GET    /api/mappings/export                     # Exportera mappningar
 
 POST   /api/mappings                            # Skapa mappning
-PUT    /api/mappings/:id                        # Uppdatera mappning
+POST   /api/mappings/bulk                       # Bulk-importera mappningar (JSON-lista, upsert)
+PUT    /api/mappings/:id                        # Uppdatera mappning (storeProductId/isDefault/priority/notes)
 DELETE /api/mappings/:id                        # Ta bort mappning
-
-POST   /api/mappings/bulk                       # Bulk-importera mappningar
-GET    /api/mappings/export                     # Exportera mappningar
 ```
 
 ## UI Komponenter
@@ -146,9 +147,16 @@ GET    /api/mappings/export                     # Exportera mappningar
 
 ## Acceptanskriterier
 
-- [ ] Mappning sparas korrekt
-- [ ] Mappning används vid varukorgsgenerering
-- [ ] Sökning visar produkter sorterade på prisPerKg
-- [ ] Förslag genereras automatiskt
-- [ ] Bulk-import/exporter fungerar
-- [ ] Mappningar kan redigeras/tas bort
+- [x] Mappning sparas korrekt
+- [x] Mappning används vid varukorgsgenerering
+- [x] Sökning visar produkter sorterade på prisPerKg
+- [x] Förslag genereras automatiskt (ProductMapper söker vid öppning och butiksbyte; suggest-endpoint finns)
+- [x] Bulk-import/exporter fungerar (JSON/CSV i UI:t och API:et)
+- [x] Mappningar kan redigeras/tas bort (PUT + "Gör standard" i UI:t, DELETE)
+
+## Anteckningar
+
+- 2026-12-17: Completterat med butiksfilter, förslag, export (JSON/CSV), bulk-import
+  (validering + upsert mot unika indexet) och PUT för redigering. UI:t på
+  `/settings/mappings` har Import/Exportera-knappar och "Gör standard";
+  `ProductMapper.vue` visar förslag automatiskt.

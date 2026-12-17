@@ -262,6 +262,26 @@ function cancelEditing() {
 const showDeleteModal = ref(false)
 const isDeleting = ref(false)
 const deleteError = ref('')
+const isDuplicating = ref(false)
+const duplicateError = ref('')
+
+async function duplicateRecipe() {
+  if (!recipe.value || isDuplicating.value) return
+
+  isDuplicating.value = true
+  duplicateError.value = ''
+
+  try {
+    const created = await $fetch<Recipe>(`/api/recipes/${id}/duplicate`, {
+      method: 'POST',
+      body: {}
+    })
+    await navigateTo(`/recipes/${created.id}`)
+  } catch (caughtError: unknown) {
+    duplicateError.value = getErrorMessage(caughtError, 'Kunde inte duplicera receptet')
+    isDuplicating.value = false
+  }
+}
 
 async function deleteRecipe() {
   if (!recipe.value) return
@@ -511,6 +531,18 @@ async function handleRemoveFromPlan(entryId: string) {
             </UButton>
             <UButton
               color="neutral"
+              :loading="isDuplicating"
+              class="!border !border-slate-600/80 !bg-slate-800/80 !px-4 !py-2.5 !font-semibold !text-slate-200 rounded-xl shadow-sm transition hover:!border-slate-500 hover:!bg-slate-700/80 hover:shadow-md focus-visible:ring-2 focus-visible:ring-slate-400/50"
+              @click="duplicateRecipe"
+            >
+              <UIcon
+                name="i-lucide-copy"
+                class="mr-2 h-4 w-4 text-slate-400"
+              />
+              Duplicera
+            </UButton>
+            <UButton
+              color="neutral"
               class="!border !border-slate-600/80 !bg-slate-800/80 !px-4 !py-2.5 !font-semibold !text-slate-200 rounded-xl shadow-sm transition hover:!border-slate-500 hover:!bg-slate-700/80 hover:shadow-md focus-visible:ring-2 focus-visible:ring-slate-400/50"
               @click="showDeleteModal = true"
             >
@@ -530,6 +562,14 @@ async function handleRemoveFromPlan(entryId: string) {
         variant="soft"
       >
         {{ editError }}
+      </UAlert>
+
+      <UAlert
+        v-if="duplicateError"
+        color="error"
+        variant="soft"
+      >
+        {{ duplicateError }}
       </UAlert>
 
       <div class="grid gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(22rem,0.92fr)] lg:items-center">

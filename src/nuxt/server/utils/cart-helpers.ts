@@ -1,20 +1,17 @@
 import { execute, query, queryOne } from './db'
 import { mapShoppingCart, mapShoppingCartItem } from './mappers'
-import type { Recipe, RecipeIngredient, ShoppingCart } from '#shared/types'
+import { loadUnitConversionData } from './unit-conversions'
+import type { ShoppingCart } from '#shared/types'
+import {
+  aggregateIngredients,
+  type AggregatedIngredient,
+  type RecipeIngredientInput,
+  type RecipeWithScale
+} from '#shared/utils/ingredient-aggregate'
 
 /**
- * Aggregated ingredient from multiple recipes
- */
-export interface AggregatedIngredient {
-  ingredientTypeId: string
-  amount: number
-  unit: string
-  notes?: string
-  sources: Array<{ recipeId: string, amount: number }>
-}
-
-/**
- * Fetch and aggregate ingredients from a week plan
+ * Fetch and aggregate ingredients from a week plan. Mängder i olika enheter
+ * konverteras när en konverteringsregel finns, annars hålls de isär.
  */
 export async function aggregateWeekPlanIngredients(
   weekPlanId: string
@@ -24,10 +21,11 @@ export async function aggregateWeekPlanIngredients(
     [weekPlanId]
   )
 
-  const ingredientMap = new Map<string, AggregatedIngredient>()
+  const { units, conversions } = await loadUnitConversionData()
+  const recipes: RecipeWithScale[] = []
 
   for (const pr of planRecipes) {
-    const recipe = await queryOne<Recipe & { ingredients: string }>(
+    const recipe = await queryOne<{ id: string, servings: number, ingredients: unknown }>(
       'SELECT id, servings, ingredients FROM recipes WHERE id = $1',
       [pr.recipe_id]
     )
@@ -38,32 +36,15 @@ export async function aggregateWeekPlanIngredients(
       ? JSON.parse(recipe.ingredients)
       : recipe.ingredients
 
-    const scaleFactor = pr.servings / recipe.servings
-
-    for (const ing of ingredients as RecipeIngredient[]) {
-      const scaledAmount = scaleAmount(ing.amount, scaleFactor)
-
-      if (ingredientMap.has(ing.ingredientTypeId)) {
-        const existing = ingredientMap.get(ing.ingredientTypeId)!
-        existing.amount += scaledAmount
-        existing.sources.push({ recipeId: recipe.id, amount: scaledAmount })
-      } else {
-        ingredientMap.set(ing.ingredientTypeId, {
-          ingredientTypeId: ing.ingredientTypeId,
-          amount: scaledAmount,
-          unit: ing.unitId,
-          notes: ing.notes,
-          sources: [{ recipeId: recipe.id, amount: scaledAmount }]
-        })
-      }
-    }
+    recipes.push({
+      recipeId: recipe.id,
+      servings: Number(pr.servings),
+      recipeServings: Number(recipe.servings),
+      ingredients: ingredients as RecipeIngredientInput[]
+    })
   }
 
-  return ingredientMap
-}
-
-function scaleAmount(amount: number, factor: number): number {
-  return amount * factor
+  return aggregateIngredients(recipes, units, conversions)
 }
 
 /**

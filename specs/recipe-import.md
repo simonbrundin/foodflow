@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: implemented
 priority: medium
 tags: [import, scraping, recipes]
 created: 2026-01-13
@@ -193,12 +193,11 @@ interface ImportIngredientMapping {
 ## API Endpoints
 
 ```
-POST   /api/recipes/import                     # Importera från URL
-POST   /api/recipes/import/batch               # Batch-importera flera URLs
-GET    /api/recipes/parsers                     # Lista tillgängliga parser
-
-GET    /api/import/preview?url={url}            # Förhandsvisa utan att spara
-POST   /api/import/parse                       # Parsa HTML directly
+POST   /api/recipes/import            # Parsa URL, matcha ingredienser, returnera förhandsvisning + varningar
+POST   /api/recipes/import/batch      # Parsa flera URL:er (max 20), ett resultat per URL
+POST   /api/recipes/quick-import      # Parsa och spara direkt
+POST   /api/recipes/parse-ai          # Parsa inklistrad recepttext med AI
+POST   /api/recipes/save-import       # Spara granskat recept med ingrediensmappningar
 ```
 
 ## Parser-funktioner
@@ -246,15 +245,20 @@ export async function mapIngredients(ingredients: RawIngredient[]): Promise<Impo
 
 ## Acceptanskriterier
 
-- [ ] URL kan klistras in och parsas
-- [ ] Förhandsvisning visas korrekt
-- [ ] Ingredienser mappas automatiskt
-- [ ] Manuell mappning fungerar
-- [ ] Recept sparas korrekt
-- [ ] Varningar visas för oparsade fält
-- [ ] Batch-import fungerar
+- [x] URL kan klistras in och parsas
+- [x] Förhandsvisning visas korrekt
+- [x] Ingredienser mappas automatiskt
+- [x] Manuell mappning fungerar
+- [x] Recept sparas korrekt
+- [x] Varningar visas för oparsade fält
+- [x] Batch-import fungerar
 
 ## Anteckningar
+
+- 2026-12-17: Batch-import tillagd (`POST /api/recipes/import/batch` + batch-flik i
+  `RecipeImport.vue` med spara per rad / spara alla) och importvarningar visas i
+  förhandsvisningen. Delade parsnings-/matchningslogiken i
+  `server/utils/recipe-import-service.ts`.
 
 - **Juridiskt:** Att klona recepttext är troligen OK (fakta är inte upphovsrättsskyddat), men изображr och instruktioner kan vara det. Var tydlig med att detta är för personligt bruk.
 - **Hello Fresh:** Har inget officiellt API. Scraping kan bryta mot deras ToS. Varning!

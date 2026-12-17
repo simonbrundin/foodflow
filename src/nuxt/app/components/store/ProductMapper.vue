@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { ProductMapping, IngredientType, Store, StoreProduct } from '~/types'
+import { computed, onMounted, ref, watch } from 'vue'
+import { $fetch, useFetch } from '#imports'
 
 interface Props {
   ingredientType: IngredientType
@@ -22,6 +24,14 @@ const storeOptions = computed(() => props.stores.map(store => ({
   label: store.name,
   value: store.id
 })))
+
+onMounted(() => {
+  searchProducts()
+})
+
+watch(selectedStoreId, () => {
+  searchProducts()
+})
 
 // Fetch mappings for this ingredient type
 const { data: existingMappings } = await useFetch<ProductMapping[]>(

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ParsedIngredient, ParsedRecipe, IngredientType } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
-import { ingredientMappingKey } from '#shared/utils/recipe-import'
+import { ingredientMappingKey, parseBatchUrlInput } from '#shared/utils/recipe-import'
 
 interface Props {
   open: boolean
@@ -13,7 +13,7 @@ const emit = defineEmits<{
   saved: [recipeId: string]
 }>()
 
-const activeTab = ref<'url' | 'paste'>('url')
+const activeTab = ref<'url' | 'paste' | 'batch'>('url')
 const pasteText = ref('')
 const url = ref('')
 const isLoading = ref(false)
@@ -44,8 +44,36 @@ interface IngredientMappingPayload {
   ingredientTypeName?: string
 }
 
+interface BatchImportResultItem {
+  url: string
+  success: boolean
+  recipe?: ImportedRecipe
+  matches?: ImportResult['matches']
+  error?: string
+}
+
+interface BatchImportResponse {
+  success: boolean
+  results: BatchImportResultItem[]
+  summary: {
+    total: number
+    succeeded: number
+    failed: number
+  }
+}
+
 // Import result
 const importResult = ref<ImportResult | null>(null)
+
+// Batch import state
+const batchUrlsText = ref('')
+const batchResults = ref<BatchImportResultItem[]>([])
+const batchSummary = ref<BatchImportResponse['summary'] | null>(null)
+const batchError = ref('')
+const isBatchLoading = ref(false)
+const isBatchSaving = ref(false)
+const batchSaved = ref<Record<number, boolean>>({})
+const lastSavedBatchId = ref('')
 
 // Ingredient types from API
 const { data: ingredientTypes } = useFetch<IngredientType[]>('/api/ingredient-types', {
@@ -64,6 +92,7 @@ const manualMappings = ref<Record<string, { ingredientTypeId: string, name: stri
 
 // Editing fields
 const editedRecipe = ref<Partial<ImportedRecipe>>({})
+const importWarnings = computed(() => editedRecipe.value.warnings ?? importResult.value?.recipe.warnings ?? [])
 
 // Watch for prop changes
 watch(() => props.open, (isOpen) => {
@@ -261,6 +290,12 @@ function reset() {
   importResult.value = null
   manualMappings.value = {}
   editedRecipe.value = {}
+  batchUrlsText.value = ''
+  batchResults.value = []
+  batchSummary.value = null
+  batchError.value = ''
+  batchSaved.value = {}
+  lastSavedBatchId.value = ''
 }
 
 function close() {
@@ -311,6 +346,84 @@ function handleManualMappingChange(index: number, ingredientTypeId: string) {
   }
 }
 
+async function importBatch() {
+  const urls = parseBatchUrlInput(batchUrlsText.value)
+  if (urls.length === 0) {
+    batchError.value = 'Ange minst en URL (en per rad)'
+    return
+  }
+
+  isBatchLoading.value = true
+  batchError.value = ''
+  batchResults.value = []
+  batchSummary.value = null
+  batchSaved.value = {}
+  lastSavedBatchId.value = ''
+
+  try {
+    const result = await $fetch<BatchImportResponse>('/api/recipes/import/batch', {
+      method: 'POST',
+      body: { urls }
+    })
+    batchResults.value = result.results
+    batchSummary.value = result.summary
+  } catch (caughtError: unknown) {
+    batchError.value = getErrorMessage(caughtError, 'Batch-import misslyckades')
+  } finally {
+    isBatchLoading.value = false
+  }
+}
+
+async function saveBatchItem(item: BatchImportResultItem, index: number) {
+  if (!item.success || !item.recipe) return
+  batchError.value = ''
+
+  try {
+    const result = await $fetch<{ id: string }>('/api/recipes/save-import', {
+      method: 'POST',
+      body: {
+        recipe: item.recipe,
+        ingredientMappings: {},
+        rawIngredients: item.recipe.ingredients.map(ing => ({
+          amount: ing.amount,
+          unit: ing.unit || 'st',
+          name: ing.name || ing.rawText
+        }))
+      }
+    })
+    batchSaved.value[index] = true
+    lastSavedBatchId.value = result.id
+  } catch (caughtError: unknown) {
+    item.error = getErrorMessage(caughtError, 'Sparning misslyckades')
+  }
+}
+
+async function saveAllBatch() {
+  if (isBatchSaving.value) return
+  isBatchSaving.value = true
+  batchError.value = ''
+
+  try {
+    for (let i = 0; i < batchResults.value.length; i++) {
+      const item = batchResults.value[i]
+      if (!item || !item.success || batchSaved.value[i]) continue
+      await saveBatchItem(item, i)
+    }
+  } finally {
+    isBatchSaving.value = false
+  }
+}
+
+function finishBatch() {
+  if (lastSavedBatchId.value) {
+    emit('saved', lastSavedBatchId.value)
+    emit('close')
+    reset()
+    return
+  }
+  close()
+}
+
 function loadExample() {
   pasteText.value = exampleRecipe
 }
@@ -349,7 +462,7 @@ function loadExample() {
                 Importera recept
               </h2>
               <p class="hidden text-sm text-slate-400 sm:block">
-                Lägg till ett recept från en länk, text eller urklipp.
+                Lägg till ett recept från en länk, text, urklipp eller flera länkar.
               </p>
             </div>
           </div>
@@ -388,7 +501,7 @@ function loadExample() {
               </span>
             </div>
 
-            <div class="grid grid-cols-3 gap-2 sm:gap-3">
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
               <button
                 type="button"
                 class="group rounded-2xl border p-3 text-left transition-all focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2 focus:ring-offset-slate-900 sm:p-4"
@@ -461,6 +574,41 @@ function loadExample() {
 
               <button
                 type="button"
+                class="group rounded-2xl border p-3 text-left transition-all focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2 focus:ring-offset-slate-900 sm:p-4"
+                :class="activeTab === 'batch'
+                  ? 'border-emerald-400 bg-emerald-400/15 shadow-lg shadow-emerald-950/20'
+                  : 'border-slate-700 bg-slate-800/60 hover:border-slate-500 hover:bg-slate-800'"
+                @click="activeTab = 'batch'"
+              >
+                <span class="flex items-start gap-2 sm:gap-3">
+                  <span
+                    class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9"
+                    :class="activeTab === 'batch' ? 'bg-emerald-400 text-slate-950' : 'bg-slate-700 text-slate-200 group-hover:bg-slate-600'"
+                  >
+                    <UIcon
+                      name="i-lucide-list"
+                      class="h-4 w-4 sm:h-5 sm:w-5"
+                    />
+                  </span>
+                  <span class="min-w-0">
+                    <span class="block text-xs font-semibold text-white sm:text-sm">Batch</span>
+                    <span class="mt-1 hidden text-xs leading-relaxed text-slate-400 sm:block">Importera flera URL:er samtidigt</span>
+                    <span
+                      v-if="activeTab === 'batch'"
+                      class="mt-2 hidden items-center gap-1 text-xs font-semibold text-emerald-300 sm:inline-flex"
+                    >
+                      <UIcon
+                        name="i-lucide-check"
+                        class="h-3.5 w-3.5"
+                      />
+                      Vald källa
+                    </span>
+                  </span>
+                </span>
+              </button>
+
+              <button
+                type="button"
                 class="group rounded-2xl border border-slate-700 bg-slate-800/60 p-3 text-left transition-all hover:border-amber-400/70 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 focus:ring-offset-slate-900 disabled:cursor-not-allowed disabled:opacity-60 sm:p-4"
                 :disabled="isLoading"
                 @click="importFromClipboard"
@@ -501,6 +649,148 @@ function loadExample() {
             <p class="text-sm leading-relaxed">
               {{ error }}
             </p>
+          </div>
+
+          <!-- Batch Tab -->
+          <div
+            v-if="activeTab === 'batch'"
+            class="rounded-2xl border border-slate-700 bg-slate-800/40 p-5 sm:p-6"
+          >
+            <div class="mb-4">
+              <label class="block text-base font-semibold text-white">Batch-import</label>
+              <p class="mt-1 text-sm text-slate-400">
+                Klistra in en URL per rad (max 20). Varje recept förhandsvisas och sparas för sig.
+              </p>
+            </div>
+            <UTextarea
+              v-model="batchUrlsText"
+              :disabled="isBatchLoading || isBatchSaving"
+              placeholder="https://www.hellofresh.se/recept/...&#10;https://www.koket.se/..."
+              rows="6"
+              class="w-full"
+              :ui="{
+                base: 'min-h-36 resize-y bg-slate-950/70 text-slate-100 placeholder:text-slate-500 ring-1 ring-slate-700 focus:ring-2 focus:ring-emerald-400'
+              }"
+            />
+            <UButton
+              color="primary"
+              size="lg"
+              block
+              class="mt-5 !bg-emerald-400 !text-slate-950 shadow-lg shadow-emerald-950/30 hover:!bg-emerald-300 disabled:!bg-slate-700 disabled:!text-slate-500 disabled:!shadow-none"
+              :loading="isBatchLoading"
+              :disabled="!batchUrlsText.trim() || isBatchSaving"
+              @click="importBatch"
+            >
+              <UIcon
+                name="i-lucide-list"
+                class="mr-2 h-5 w-5"
+              />
+              Importera alla
+            </UButton>
+
+            <div
+              v-if="batchError"
+              role="alert"
+              class="mt-4 flex items-start gap-3 rounded-2xl border border-red-400/40 bg-red-950/40 p-4 text-red-100"
+            >
+              <UIcon
+                name="i-lucide-circle-alert"
+                class="mt-0.5 h-5 w-5 flex-shrink-0 text-red-300"
+              />
+              <p class="text-sm leading-relaxed">
+                {{ batchError }}
+              </p>
+            </div>
+
+            <div
+              v-if="batchSummary"
+              class="mt-5 space-y-3"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-400/30 bg-emerald-950/40 p-4">
+                <div>
+                  <p class="font-semibold text-emerald-100">
+                    {{ batchSummary.succeeded }} av {{ batchSummary.total }} importerade
+                  </p>
+                  <p
+                    v-if="batchSummary.failed > 0"
+                    class="mt-0.5 text-sm text-amber-300"
+                  >
+                    {{ batchSummary.failed }} misslyckades
+                  </p>
+                </div>
+                <UButton
+                  size="sm"
+                  variant="outline"
+                  color="neutral"
+                  class="!border-emerald-400/40 !text-emerald-100 hover:!bg-emerald-400/15"
+                  :loading="isBatchSaving"
+                  :disabled="batchSummary.succeeded === 0"
+                  @click="saveAllBatch"
+                >
+                  <UIcon
+                    name="i-lucide-save"
+                    class="mr-1.5 h-4 w-4"
+                  />
+                  Spara alla
+                </UButton>
+              </div>
+
+              <div class="app-scrollbar max-h-80 space-y-2 overflow-y-auto pr-1">
+                <div
+                  v-for="(item, index) in batchResults"
+                  :key="item.url"
+                  class="rounded-xl border p-3"
+                  :class="item.success ? 'border-slate-700 bg-slate-900/50' : 'border-red-400/30 bg-red-950/20'"
+                >
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0 flex-1">
+                      <p class="truncate text-sm font-medium text-slate-100">
+                        {{ item.success ? item.recipe?.title : item.url }}
+                      </p>
+                      <p class="mt-1 truncate text-xs text-slate-400">
+                        {{ item.url }}
+                      </p>
+                      <p
+                        v-if="item.success && item.matches"
+                        class="mt-1 text-xs text-emerald-300"
+                      >
+                        {{ item.matches.matched }} av {{ item.matches.total }} ingredienser mappade
+                        <span v-if="(item.recipe?.warnings?.length || 0) > 0">· {{ item.recipe?.warnings?.length }} varningar</span>
+                      </p>
+                      <p
+                        v-if="item.error"
+                        class="mt-1 text-xs text-red-300"
+                      >
+                        {{ item.error }}
+                      </p>
+                    </div>
+                    <div class="flex flex-shrink-0 items-center gap-2">
+                      <span
+                        v-if="batchSaved[index]"
+                        class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300"
+                      >
+                        <UIcon
+                          name="i-lucide-check"
+                          class="h-3.5 w-3.5"
+                        />
+                        Sparad
+                      </span>
+                      <UButton
+                        v-else-if="item.success"
+                        size="xs"
+                        variant="outline"
+                        color="neutral"
+                        class="!border-emerald-400/40 !text-emerald-100 hover:!bg-emerald-400/15"
+                        :disabled="isBatchSaving"
+                        @click="saveBatchItem(item, index)"
+                      >
+                        Spara
+                      </UButton>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- Paste Tab -->
@@ -694,6 +984,30 @@ Pasta Carbonara
               </div>
             </div>
 
+            <!-- Import warnings -->
+            <div
+              v-if="importWarnings.length > 0"
+              class="rounded-2xl border border-amber-400/30 bg-amber-950/30 p-4"
+            >
+              <div class="mb-2 flex items-center gap-2">
+                <UIcon
+                  name="i-lucide-circle-alert"
+                  class="h-4 w-4 text-amber-300"
+                />
+                <p class="text-sm font-semibold text-amber-100">
+                  Varningar ({{ importWarnings.length }})
+                </p>
+              </div>
+              <ul class="list-disc space-y-1 pl-5 text-sm text-amber-100/90">
+                <li
+                  v-for="(warning, idx) in importWarnings"
+                  :key="idx"
+                >
+                  {{ warning }}
+                </li>
+              </ul>
+            </div>
+
             <!-- Recipe preview -->
             <div class="grid gap-5 lg:grid-cols-2">
               <!-- Left: Details -->
@@ -859,6 +1173,20 @@ Pasta Carbonara
             Avbryt
           </UButton>
           <UButton
+            v-if="activeTab === 'batch'"
+            color="primary"
+            class="!bg-emerald-400 !text-slate-950 shadow-lg shadow-emerald-950/30 hover:!bg-emerald-300 disabled:!bg-slate-700 disabled:!text-slate-500 disabled:!shadow-none"
+            :disabled="isBatchLoading || isBatchSaving"
+            @click="finishBatch"
+          >
+            <UIcon
+              name="i-lucide-check"
+              class="mr-2 h-4 w-4"
+            />
+            Klar
+          </UButton>
+          <UButton
+            v-else
             color="primary"
             class="!bg-emerald-400 !text-slate-950 shadow-lg shadow-emerald-950/30 hover:!bg-emerald-300 disabled:!bg-slate-700 disabled:!text-slate-500 disabled:!shadow-none"
             :loading="isSaving"

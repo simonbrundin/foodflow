@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import type { ProductMapping, IngredientType, Store } from '~/types'
+import { getErrorMessage } from '~/utils/errors'
 
 const search = ref('')
 const showMapper = ref(false)
 const selectedIngredient = ref<IngredientType | null>(null)
 const showIngredientPicker = ref(false)
 const ingredientSearch = ref('')
+const actionMessage = ref('')
+const actionError = ref('')
+const isExporting = ref(false)
+const isImporting = ref(false)
+const importFileInput = ref<HTMLInputElement | null>(null)
 
 // Fetch all data
 const { data: mappings, refresh: refreshMappings } = await useFetch<ProductMapping[]>('/api/mappings')
@@ -95,6 +101,74 @@ async function deleteMapping(id: string) {
     await refreshMappings()
   } catch (error) {
     console.error('Failed to delete mapping:', error)
+  }
+}
+
+async function setDefaultMapping(id: string) {
+  actionError.value = ''
+  try {
+    await $fetch(`/api/mappings/${id}`, {
+      method: 'PUT',
+      body: { isDefault: true }
+    })
+    await refreshMappings()
+  } catch (caughtError: unknown) {
+    actionError.value = getErrorMessage(caughtError, 'Kunde inte uppdatera mappningen')
+  }
+}
+
+async function exportMappings() {
+  isExporting.value = true
+  actionError.value = ''
+
+  try {
+    const response = await fetch('/api/mappings/export?format=csv')
+    if (!response.ok) throw new Error('Export misslyckades')
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'foodflow-mappningar.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+    actionMessage.value = 'Mappningar exporterade'
+  } catch (caughtError: unknown) {
+    actionError.value = getErrorMessage(caughtError, 'Kunde inte exportera mappningar')
+  } finally {
+    isExporting.value = false
+  }
+}
+
+function openImportFile() {
+  importFileInput.value?.click()
+}
+
+async function handleImportFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  isImporting.value = true
+  actionError.value = ''
+  actionMessage.value = ''
+
+  try {
+    const parsed = JSON.parse(await file.text())
+    const mappingsInput = Array.isArray(parsed) ? parsed : parsed?.mappings
+    const result = await $fetch<{ inserted: number, errors: string[] }>('/api/mappings/bulk', {
+      method: 'POST',
+      body: { mappings: mappingsInput }
+    })
+    await refreshMappings()
+    actionMessage.value = `${result.inserted} mappningar importerade`
+    if (result.errors.length > 0) {
+      actionError.value = result.errors.slice(0, 5).join('; ')
+    }
+  } catch (caughtError: unknown) {
+    actionError.value = getErrorMessage(caughtError, 'Kunde inte importera mappningar')
+  } finally {
+    isImporting.value = false
+    input.value = ''
   }
 }
 </script>
@@ -190,6 +264,22 @@ async function deleteMapping(id: string) {
       </UCard>
     </div>
 
+    <!-- Messages -->
+    <UAlert
+      v-if="actionError"
+      color="error"
+      variant="soft"
+    >
+      {{ actionError }}
+    </UAlert>
+    <UAlert
+      v-if="actionMessage"
+      color="success"
+      variant="soft"
+    >
+      {{ actionMessage }}
+    </UAlert>
+
     <!-- Search & Add -->
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <UInput
@@ -199,16 +289,47 @@ async function deleteMapping(id: string) {
         class="w-full sm:w-80"
       />
 
-      <UButton
-        color="primary"
-        @click="openMapper()"
-      >
-        <UIcon
-          name="i-lucide-plus"
-          class="mr-2 h-4 w-4"
-        />
-        Ny mappning
-      </UButton>
+      <div class="flex flex-wrap items-center gap-2">
+        <input
+          ref="importFileInput"
+          type="file"
+          accept="application/json,.json"
+          class="hidden"
+          @change="handleImportFile"
+        >
+        <UButton
+          variant="outline"
+          :loading="isImporting"
+          @click="openImportFile"
+        >
+          <UIcon
+            name="i-lucide-upload"
+            class="mr-2 h-4 w-4"
+          />
+          Importera
+        </UButton>
+        <UButton
+          variant="outline"
+          :loading="isExporting"
+          @click="exportMappings"
+        >
+          <UIcon
+            name="i-lucide-download"
+            class="mr-2 h-4 w-4"
+          />
+          Exportera
+        </UButton>
+        <UButton
+          color="primary"
+          @click="openMapper()"
+        >
+          <UIcon
+            name="i-lucide-plus"
+            class="mr-2 h-4 w-4"
+          />
+          Ny mappning
+        </UButton>
+      </div>
     </div>
 
     <!-- Unmapped ingredients warning -->
@@ -339,6 +460,14 @@ async function deleteMapping(id: string) {
                 >
                   Standard
                 </UBadge>
+                <UButton
+                  v-else
+                  variant="ghost"
+                  size="xs"
+                  @click="setDefaultMapping(mapping.id)"
+                >
+                  Gör standard
+                </UButton>
                 <UButton
                   variant="ghost"
                   size="xs"

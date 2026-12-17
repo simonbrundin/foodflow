@@ -124,12 +124,10 @@ GET    /api/recipes/:id                # Enkelt recept
 POST   /api/recipes                    # Skapa recept
 PUT    /api/recipes/:id                # Uppdatera recept
 DELETE /api/recipes/:id                # Ta bort recept
+POST   /api/recipes/:id/duplicate       # Duplicera recept
 
 GET    /api/ingredient-types           # Alla ingredienstyper
-GET    /api/ingredient-types/:id       # En ingredienstyp
-POST   /api/ingredient-types           # Skapa ingredienstyp
-PUT    /api/ingredient-types/:id       # Uppdatera
-DELETE /api/ingredient-types/:id       # Ta bort
+POST   /api/ingredient-types/search    # Sök ingredienstyper
 ```
 
 ## UI Komponenter
@@ -143,8 +141,12 @@ DELETE /api/ingredient-types/:id       # Ta bort
 
 ## Acceptanskriterier
 
-- [ ] CRUD för recept fungerar
-- [ ] Sök och filtrering fungerar
-- [ ] Ingredienser kopplas till IngredientType
-- [ ] Tags kan läggas till och filtreras
-- [ ] Recept kan dupliceras/redigeras
+- [x] CRUD för recept fungerar
+- [x] Sök och filtrering fungerar
+- [x] Ingredienser kopplas till IngredientType
+- [x] Tags kan läggas till och filtreras
+- [x] Recept kan dupliceras/redigeras
+
+## Anteckningar
+
+- 2026-12-17: Duplicering tillagd (`POST /api/recipes/:id/duplicate` + Duplicera-knapp i receptvyn).

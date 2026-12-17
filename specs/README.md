@@ -22,7 +22,6 @@
 ```
 specs/
 ├── README.md           # Denna fil
-├── done/               # Implementerade specs (arkiv)
 ├── project-overview.md # Övergripande översikt
 ├── recipe-database.md  # Receptdatabas
 ├── week-planning.md    # Vecksplanering
@@ -39,13 +38,13 @@ specs/
 
 | Spec | Status | Kommentar |
 |------|--------|-----------|
-| project-overview | in-progress | Arkitekturen är byggd; P1/P2 kvar enligt wikin |
-| recipe-database | implemented | CRUD, sökning, filtrering, prisberäkning |
+| project-overview | in-progress | Arkitekturen byggd och i drift; skissen avviker i mappstruktur/endpointnamn - se respektive spec |
+| recipe-database | implemented | CRUD, sökning, filtrering, prisberäkning, duplicering |
 | week-planning | implemented | Veckoplan med dag/måltid/person, ISO-veckor, navigering, kopiera/radera, drag-and-drop, portioner |
 | store-integration | implemented | CRUD, produktsök, manuell synk mot Willys/Hemköp/Coop (ICA bot-skydd ger 502), jämförelsepris |
-| product-mapping | implemented | Mappning per ingrediens/butik, sparas vid varukorgsköp |
+| product-mapping | implemented | Mappning per ingrediens/butik, sparas vid varukorgsköp, förslag, bulk-import/export (JSON/CSV), redigera/ta bort |
 | shopping-cart | implemented | Generera från veckoplan, kvantiteter, priser, produktbyte, köpt-markering, export, dubblett-aggregering |
-| recipe-import | implemented | URL-import (JSON-LD) och AI-import |
-| ingredient-conversions | implemented | dl/msk/tsk → gram per ingrediens |
+| recipe-import | implemented | URL-import (JSON-LD), AI-import, batch-import och varningsvisning |
+| ingredient-conversions | implemented | dl/msk/tsk → gram per ingrediens, konvertering i receptvy och varukorgsaggregering |
 | custom-units-per-recipe | implemented | Enheter per ingrediensrad |
 | zitadel-auth | implemented | OAuth 2.0 + PKCE, kräver config i respektive miljö |

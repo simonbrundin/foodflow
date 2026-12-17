@@ -85,6 +85,14 @@ Vissa importerade recept hade felaktigt formaterade ingredienser där:
 - [x] Lägg till ingredient_conversions tabell i schema
 - [x] Lägg till seed-data för konverteringar
 - [x] Skapa API endpoints
-- [ ] Lägg till konverteringslogik i frontend (TODO)
+- [x] Lägg till konverteringslogik i frontend (receptvyn) och vid varukorgsaggregering
 - [x] Fixa korrupt receptdata i databasen
 - [x] Förbättra importlogik för att undvika framtida problem
+
+## Anteckningar
+
+- 2026-12-17: Server-side konvertering vid aggregering av veckoplanens ingredienser
+  (`shared/utils/unit-conversion.ts`, `shared/utils/ingredient-aggregate.ts`). Samma
+  ingrediens i olika enheter konverteras till första radens enhet när en regel finns;
+  enheter som inte kan konverteras (t.ex. st vs g) hålls som separata rader istället
+  för att summeras fel. Ingen UI för att administrera konverteringsregler ännu.

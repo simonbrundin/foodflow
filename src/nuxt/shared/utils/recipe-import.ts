@@ -1,5 +1,8 @@
 const VALID_UNITS = new Set(['g', 'kg', 'ml', 'dl', 'l', 'st', 'msk', 'tsk', 'krm'])
 
+/** Max antal URL:er som får batch-importeras i en körning. */
+export const MAX_BATCH_URLS = 20
+
 const UNIT_ALIASES: Record<string, string> = {
   gram: 'g',
   kilo: 'kg',
@@ -35,4 +38,24 @@ export function normalizeImportedUnit(unit: unknown): string {
  */
 export function ingredientMappingKey(index: number): string {
   return `ing_${index}`
+}
+
+/**
+ * Parsar en textarea med en URL per rad till en deduplicerad lista,
+ * begränsad till MAX_BATCH_URLS. Validering av varje URL sker separat.
+ */
+export function parseBatchUrlInput(input: string): string[] {
+  const seen = new Set<string>()
+  const urls: string[] = []
+
+  for (const line of input.split(/\r?\n/)) {
+    const url = line.trim()
+    if (!url || seen.has(url)) continue
+
+    seen.add(url)
+    urls.push(url)
+    if (urls.length >= MAX_BATCH_URLS) break
+  }
+
+  return urls
 }

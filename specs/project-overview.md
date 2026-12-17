@@ -319,12 +319,12 @@ interface ShoppingCartItem {
 
 ## Acceptanskriterier
 
-- [ ] Projektet kan startas med `pnpm dev`
+- [x] Projektet kan startas med `pnpm dev`
 - [ ] Mappstrukturen följer specifikationen
-- [ ] Databasen kan initieras med grunddata
-- [ ] Grundläggande CRUD för recept fungerar
-- [ ] Vecksplanering kan skapas och redigeras
-- [ ] Varukorg kan genereras från veckoplan
+- [x] Databasen kan initieras med grunddata
+- [x] Grundläggande CRUD för recept fungerar
+- [x] Vecksplanering kan skapas och redigeras
+- [x] Varukorg kan genereras från veckoplan
 - [ ] API:erna följer specifikationen
 
 ## Anteckningar
@@ -332,3 +332,7 @@ interface ShoppingCartItem {
 - Webb-scrapping för att hämta produkter och recept kräver respektive butiks hemsidas ToS och kan behöva API-alternativ
 - Hello Fresh har inget officiellt API för receptimport
 - Prisjämförelse behöver uppdateras regelbundet
+- 2026-12-17: Appen är byggd och i drift; denna skiss är en tidig arkitekturöversikt.
+  Mappstruktur och vissa endpointnamn avviker från implementationen - de detaljerade
+  specs:en (recipe-database, week-planning, shopping-cart, recipe-import,
+  product-mapping, store-integration m.fl.) beskriver det som faktiskt gäller.

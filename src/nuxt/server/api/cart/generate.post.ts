@@ -1,6 +1,14 @@
 import { query, queryOne } from '~/server/utils/db'
 import { getIngredientTypes, getStoreMappings, getStoreProducts, type MappedStoreProduct } from '~/server/utils/cart-helpers'
 import { calculateIngredientPrice } from '#shared/utils/pricing'
+import {
+  aggregateIngredients,
+  type AggregatedIngredient,
+  type RecipeIngredientInput,
+  type RecipeWithScale
+} from '#shared/utils/ingredient-aggregate'
+import type { UnitConversionRule, UnitConversionUnit } from '#shared/utils/unit-conversion'
+import { loadUnitConversionData } from '~/server/utils/unit-conversions'
 
 interface GeneratedCartResult {
   success: boolean
@@ -52,7 +60,7 @@ interface WeekPlanRecipeRow {
 interface RecipeRow {
   id: string
   servings: number
-  ingredients: string
+  ingredients: unknown
 }
 
 export default defineEventHandler(async (event): Promise<GeneratedCartResult> => {
@@ -63,7 +71,12 @@ export default defineEventHandler(async (event): Promise<GeneratedCartResult> =>
 
   const weekPlan = await fetchWeekPlan(weekPlanId)
   const store = await fetchStore(storeId)
-  const weekPlanIngredients = await fetchWeekPlanIngredients(weekPlanId)
+  const unitsAndConversions = await loadUnitConversionData()
+  const weekPlanIngredients = await fetchWeekPlanIngredients(
+    weekPlanId,
+    unitsAndConversions.units,
+    unitsAndConversions.conversions
+  )
 
   const mappings = await getStoreMappings(storeId)
   const products = await getStoreProducts(storeId)
@@ -114,19 +127,17 @@ async function fetchStore(storeId: unknown) {
   return store as Record<string, unknown>
 }
 
-async function fetchWeekPlanIngredients(weekPlanId: unknown) {
+async function fetchWeekPlanIngredients(
+  weekPlanId: unknown,
+  units: UnitConversionUnit[],
+  conversions: UnitConversionRule[]
+) {
   const planRecipes = await query<WeekPlanRecipeRow>(
     'SELECT recipe_id, servings FROM week_plan_recipes WHERE week_plan_id = $1',
     [weekPlanId]
   )
 
-  const ingredientMap = new Map<string, {
-    amount: number
-    unit: string
-    notes?: string
-    sources: Array<{ recipeId: string, amount: number }>
-  }>()
-
+  const recipes: RecipeWithScale[] = []
   for (const pr of planRecipes) {
     const recipe = await queryOne<RecipeRow>(
       'SELECT id, servings, ingredients FROM recipes WHERE id = $1',
@@ -139,42 +150,19 @@ async function fetchWeekPlanIngredients(weekPlanId: unknown) {
       ? JSON.parse(recipe.ingredients)
       : recipe.ingredients
 
-    const scaleFactor = pr.servings / recipe.servings
-
-    for (const ing of ingredients as Array<{
-      ingredientTypeId: string
-      amount: number
-      unitId?: string
-      unit?: string
-      notes?: string
-    }>) {
-      const scaledAmount = ing.amount * scaleFactor
-
-      if (ingredientMap.has(ing.ingredientTypeId)) {
-        const existing = ingredientMap.get(ing.ingredientTypeId)!
-        existing.amount += scaledAmount
-        existing.sources.push({ recipeId: recipe.id, amount: scaledAmount })
-      } else {
-        ingredientMap.set(ing.ingredientTypeId, {
-          amount: scaledAmount,
-          unit: ing.unitId ?? ing.unit ?? 'st',
-          notes: ing.notes,
-          sources: [{ recipeId: recipe.id, amount: scaledAmount }]
-        })
-      }
-    }
+    recipes.push({
+      recipeId: recipe.id,
+      servings: Number(pr.servings),
+      recipeServings: Number(recipe.servings),
+      ingredients: ingredients as RecipeIngredientInput[]
+    })
   }
 
-  return ingredientMap
+  return aggregateIngredients(recipes, units, conversions)
 }
 
 function buildCartResponse(
-  ingredientMap: Map<string, {
-    amount: number
-    unit: string
-    notes?: string
-    sources: Array<{ recipeId: string, amount: number }>
-  }>,
+  ingredientMap: Map<string, AggregatedIngredient>,
   mappings: Array<{
     ingredient_type_id: string
     ingredient_type_name: string
@@ -189,7 +177,7 @@ function buildCartResponse(
   const unmappedIngredients: UnmappedIngredient[] = []
   let totalPrice = 0
 
-  for (const [ingredientTypeId, { amount, unit, notes, sources }] of ingredientMap) {
+  for (const { ingredientTypeId, amount, unit, notes, sources } of ingredientMap.values()) {
     const ingType = ingredientTypes.find(i => i.id === ingredientTypeId)
     const mapping = mappings.find(m => m.ingredient_type_id === ingredientTypeId)
 
