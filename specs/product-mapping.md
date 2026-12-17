@@ -160,3 +160,9 @@ DELETE /api/mappings/:id                        # Ta bort mappning
   (validering + upsert mot unika indexet) och PUT för redigering. UI:t på
   `/settings/mappings` har Import/Exportera-knappar och "Gör standard";
   `ProductMapper.vue` visar förslag automatiskt.
+- 2026-12-17: Standardbutik (`app_settings.default_store_id`, UI på `/settings`) förväljs i
+  `ProductMapper` och veckoplanens inköpslista. Mappningsflödet går automatiskt vidare till nästa
+  omappade ingrediens i samma butik efter sparning, har "Hoppa över", visar resultatantal,
+  tomträffar och spara-/sökfel. Ingrediensväljaren sorterar omappade först och markerar dem.
+  Mappningslistan visar märke/pris/kr per kg; `POST /api/mappings` är idempotent och validerar
+  att produkten tillhör butiken.
