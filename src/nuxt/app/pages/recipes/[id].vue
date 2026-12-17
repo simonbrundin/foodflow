@@ -264,6 +264,34 @@ const isDeleting = ref(false)
 const deleteError = ref('')
 const isDuplicating = ref(false)
 const duplicateError = ref('')
+const isTogglingFavorite = ref(false)
+const favoriteError = ref('')
+const isFavorite = computed(() =>
+  (recipe.value?.tags || []).some(tag => tag.toLowerCase() === 'favorit')
+)
+
+async function toggleFavorite() {
+  if (!recipe.value || isTogglingFavorite.value) return
+
+  isTogglingFavorite.value = true
+  favoriteError.value = ''
+  const currentTags = recipe.value.tags || []
+  const nextTags = isFavorite.value
+    ? currentTags.filter(tag => tag.toLowerCase() !== 'favorit')
+    : [...currentTags, 'favorit']
+
+  try {
+    const updated = await $fetch<Recipe>(`/api/recipes/${id}`, {
+      method: 'PUT',
+      body: { tags: nextTags }
+    })
+    recipe.value = updated
+  } catch (caughtError: unknown) {
+    favoriteError.value = getErrorMessage(caughtError, 'Kunde inte uppdatera favoriten')
+  } finally {
+    isTogglingFavorite.value = false
+  }
+}
 
 async function duplicateRecipe() {
   if (!recipe.value || isDuplicating.value) return
@@ -519,6 +547,19 @@ async function handleRemoveFromPlan(entryId: string) {
           </template>
           <template v-else>
             <UButton
+              color="neutral"
+              :loading="isTogglingFavorite"
+              class="!border !border-rose-400/30 !bg-rose-500/10 !px-4 !py-2.5 !font-semibold !text-rose-100 rounded-xl shadow-sm transition hover:!border-rose-300/50 hover:!bg-rose-500/20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-rose-300/40"
+              @click="toggleFavorite"
+            >
+              <UIcon
+                name="i-lucide-heart"
+                class="mr-2 h-4 w-4"
+                :class="isFavorite ? 'fill-rose-300 text-rose-300' : 'text-rose-200/80'"
+              />
+              {{ isFavorite ? 'Favorit' : 'Favoritmarkera' }}
+            </UButton>
+            <UButton
               color="primary"
               class="!border !border-emerald-300/20 !bg-emerald-300/10 !px-4 !py-2.5 !font-semibold !text-emerald-100 rounded-xl shadow-sm transition hover:!border-emerald-300/35 hover:!bg-emerald-300/15 hover:shadow focus-visible:ring-2 focus-visible:ring-emerald-300/40"
               @click="startEditing"
@@ -568,6 +609,13 @@ async function handleRemoveFromPlan(entryId: string) {
         color="error"
         variant="soft"
         :description="duplicateError"
+      />
+
+      <UAlert
+        v-if="favoriteError"
+        color="error"
+        variant="soft"
+        :description="favoriteError"
       />
 
       <div class="grid gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(22rem,0.92fr)] lg:items-center">

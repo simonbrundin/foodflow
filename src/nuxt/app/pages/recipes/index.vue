@@ -140,7 +140,7 @@ async function handleRecipeSaved(recipeId: string) {
           </div>
 
           <!-- Filters -->
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-end">
+          <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-end">
             <!-- Difficulty -->
             <div>
               <p class="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-400">
@@ -183,6 +183,29 @@ async function handleRecipeSaved(recipeId: string) {
               >
                 <span class="h-2 w-2 rounded-full bg-rose-300" />
                 Hello Fresh
+              </button>
+            </div>
+
+            <!-- Favoriter -->
+            <div>
+              <p class="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-400">
+                Favorit
+              </p>
+              <button
+                type="button"
+                :aria-pressed="filters.tags.includes('favorit')"
+                class="inline-flex h-9 items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold transition"
+                :class="filters.tags.includes('favorit')
+                  ? 'border-emerald-300/40 bg-emerald-300/15 text-emerald-100 shadow-[0_0_18px_-8px_rgba(110,231,183,0.8)]'
+                  : 'border-slate-700/80 bg-slate-950/25 text-slate-300 hover:border-emerald-300/30 hover:bg-emerald-300/10 hover:text-emerald-100'"
+                @click="toggleTag('favorit')"
+              >
+                <UIcon
+                  name="i-lucide-heart"
+                  class="h-4 w-4"
+                  :class="filters.tags.includes('favorit') ? 'fill-rose-300 text-rose-300' : 'text-rose-300/70'"
+                />
+                Favoriter
               </button>
             </div>
 

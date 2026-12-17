@@ -19,38 +19,60 @@ function parseDuration(iso: string): number {
 // Ingredient Parsing
 // ============================================
 
-const UNIT_PATTERN = /\b(\d+)\s*(kg|g|ml|dl|l|st|msk|tsk|krm|kilo|gram|milliliter|deciliter|liter|styck|stycken|matsked|matskedar|tesked|teskedar|kryddmått)\b/i
+const UNIT_PATTERN = /^\s*(kg|g|ml|dl|l|st|msk|tsk|krm|kilo|gram|milliliter|deciliter|liter|styck|stycken|matsked|matskedar|tesked|teskedar|kryddmått)\b/i
 
-function parseIngredientText(text: string): ParsedIngredient {
-  const result: ParsedIngredient = { rawText: text }
-
-  // Match amount (including fractions)
-  const amountMatch = text.match(/^([\d.,]+(?:\s*\/\s*[\d.,]+)?)\s*/)
-  if (amountMatch && amountMatch[1]) {
-    result.amount = parseFraction(amountMatch[1].trim())
-    result.name = text.slice(amountMatch[0].length).trim()
-  } else {
-    result.name = text.trim()
-  }
-
-  // Extract unit
-  const unitMatch = result.name?.match(UNIT_PATTERN)
-  if (unitMatch && unitMatch[2]) {
-    result.unit = normalizeImportedUnit(unitMatch[2])
-    result.name = result.name?.replace(unitMatch[0], '').trim()
-  }
-
-  return result
+const UNICODE_FRACTIONS: Record<string, number> = {
+  '½': 0.5,
+  '¼': 0.25,
+  '¾': 0.75,
+  '⅓': 1 / 3,
+  '⅔': 2 / 3,
+  '⅛': 0.125,
+  '⅜': 0.375,
+  '⅝': 0.625,
+  '⅞': 0.875
 }
 
-function parseFraction(str: string): number {
-  if (str.includes('/')) {
-    const parts = str.split('/').map(s => parseFloat(s.trim()))
-    const num = parts[0] ?? 0
-    const den = parts[1] ?? 1
-    return num / den
+function normalizeFractions(text: string): string {
+  const withWhole = text.replace(/(\d+)\s*([½¼¾⅓⅔⅛⅜⅝⅞])/g, (_, whole: string, frac: string) => {
+    return String(Number(whole) + (UNICODE_FRACTIONS[frac] ?? 0))
+  })
+  return withWhole
+    .replace(/[½¼¾⅓⅔⅛⅜⅝⅞]/g, frac => String(UNICODE_FRACTIONS[frac] ?? ''))
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+export function parseIngredientText(rawText: string): ParsedIngredient {
+  const result: ParsedIngredient = { rawText }
+  let text = normalizeFractions(rawText).replace(/^(?:ca\.?|cirka|approx\.?)\s+/i, '')
+  let amount: number | undefined
+  let match: RegExpMatchArray | null
+
+  if ((match = text.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)\s*/))) {
+    const denominator = Number(match[3])
+    amount = denominator ? Number(match[1]) + Number(match[2]) / denominator : Number(match[1])
+    text = text.slice(match[0].length)
+  } else if ((match = text.match(/^(\d+)\s*\/\s*(\d+)\s*/))) {
+    const denominator = Number(match[2])
+    amount = denominator ? Number(match[1]) / denominator : Number(match[1])
+    text = text.slice(match[0].length)
+  } else if ((match = text.match(/^(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|—|till)\s*\d+(?:[.,]\d+)?)?\s*/i))) {
+    amount = parseFloat((match[1] ?? '').replace(',', '.'))
+    text = text.slice(match[0].length)
   }
-  return parseFloat(str.replace(',', '.'))
+
+  if (amount !== undefined && Number.isFinite(amount)) result.amount = amount
+  text = text.trim()
+
+  const unitMatch = text.match(UNIT_PATTERN)
+  if (unitMatch?.[1]) {
+    result.unit = normalizeImportedUnit(unitMatch[1])
+    text = text.slice(unitMatch[0].length).trim()
+  }
+
+  result.name = text.trim() || rawText.trim()
+  return result
 }
 
 // ============================================

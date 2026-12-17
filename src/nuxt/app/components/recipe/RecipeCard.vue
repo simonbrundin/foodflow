@@ -49,6 +49,8 @@ const ratingPercent = computed(() => {
 
 const showRating = computed(() => props.recipe.rating !== undefined && props.recipe.rating !== null && props.recipe.rating > 0)
 
+const isFavorite = computed(() => (props.recipe.tags || []).some(tag => tag.toLowerCase() === 'favorit'))
+
 const formattedRating = computed(() => {
   const r = props.recipe.rating
   if (r === undefined || r === null) return ''
@@ -83,16 +85,28 @@ const formattedRating = computed(() => {
         <!-- Subtle dark overlay at bottom for readability -->
         <div class="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/40 to-transparent" />
 
-        <!-- In Week Plan Badge -->
-        <div
-          v-if="isInWeekPlan(recipe.id)"
-          class="absolute left-3 top-3 flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-xs font-bold text-white shadow-lg"
-        >
-          <UIcon
-            name="i-lucide-check"
-            class="h-3 w-3"
-          />
-          I planen
+        <!-- Badges -->
+        <div class="pointer-events-none absolute left-3 top-3 flex flex-col items-start gap-2">
+          <div
+            v-if="isInWeekPlan(recipe.id)"
+            class="flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-xs font-bold text-white shadow-lg"
+          >
+            <UIcon
+              name="i-lucide-check"
+              class="h-3 w-3"
+            />
+            I planen
+          </div>
+          <div
+            v-if="isFavorite"
+            class="flex items-center gap-1 rounded-full bg-rose-500 px-2.5 py-1 text-xs font-bold text-white shadow-lg"
+          >
+            <UIcon
+              name="i-lucide-heart"
+              class="h-3 w-3 fill-current"
+            />
+            Favorit
+          </div>
         </div>
 
         <!-- Rating Badge on image -->
