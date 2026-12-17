@@ -16,8 +16,8 @@ spec:
     api: 2
   healthPath: /api/settings
   images:
-    nuxt: ghcr.io/simonbrundin/foodflow@sha256:a6e95112e99e934f10bebb0f10a5952d22ea5890c28504e0d69377c5b5a64256
-    api: ghcr.io/simonbrundin/foodflow@sha256:a6e95112e99e934f10bebb0f10a5952d22ea5890c28504e0d69377c5b5a64256
+    nuxt: ghcr.io/simonbrundin/foodflow@sha256:78f138dee5333b100cd70b78e238bd59e98bb33a4ca1f892b44c05a3ce46dac7
+    api: ghcr.io/simonbrundin/foodflow@sha256:78f138dee5333b100cd70b78e238bd59e98bb33a4ca1f892b44c05a3ce46dac7
   nuxtEnv:
   - name: PORT
     value: '80'
