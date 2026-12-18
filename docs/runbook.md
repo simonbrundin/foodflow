@@ -3,6 +3,11 @@
 Veckoplanering av middagar med recept, portionsjustering och automatiska
 inköpslistor.
 
+> Detta är drift-runbooken för produktion. För hur applikationen fungerar, se
+> [index.md](index.md), [architecture.md](architecture.md),
+> [workflow.md](workflow.md) och [api.md](api.md). För lokal utveckling, se
+> [running.md](running.md).
+
 | | |
 |---|---|
 | URL | <https://foodflow.simonbrundin.com> |
@@ -16,10 +21,13 @@ inköpslistor.
 Appen består av två deployments som skapas av en Crossplane `App`-resurs
 (`platform.simonbrundin.com/v1alpha1`, namn `foodflow`):
 
-- `nuxt-app` (1 replika) - Nuxt-frontend och Nitro.
-- `rust-api` (2 replikor) - API:t, port 8080, health på `/api/settings`.
+- `nuxt-app` (1 replika) - SSR-renderade sidor (Nuxt + Nitro) på port 80.
+- `rust-api` (2 replikor) - API-sloten, port 8080, readiness på
+  `/api/settings` och liveness på `/health`. Trots namnet kör den **samma
+  Nuxt/Nitro-image** som `nuxt-app`; skillnaden är bara port och env.
 
-Extern trafik går via `simons-gateway` i namespace `envoy`:
+Båda deploymenten använder samma image-digest i `spec.images.nuxt` och
+`spec.images.api`. Extern trafik går via `simons-gateway` i namespace `envoy`:
 `foodflow-service` tar `/`, och `rust-api-service:8080` tar `/api` (HTTPRoute
 `foodflow-api-route`). Domänen är `foodflow.simonbrundin.com`.
 
@@ -97,7 +105,13 @@ Dekrypt: `sops --decrypt environments/production/secrets/<fil>.enc.yaml`.
   visar Crossplane/pod-händelser.
 - **Readiness mot `/api/settings` failar:** readiness är en billig läsning mot
   `app_settings`; saknas schemat blir podden NotReady (inte restart-loop) och
-  Atlas-jobbet syns i `kubectl -n foodflow get jobs,pods`.
+  Atlas-jobbet syns i `kubectl -n foodflow get jobs,pods`. Liveness är `/health`
+  (svarar 200 utan DB-åtkomst); `/api/health` rapporterar även
+  `database: ok/unavailable`.
+- **Saknade recept eller tom lista efter host-omstart:** `initDb()` i Nitro
+  seedar idempotent vid poddstart (units, ingredienser, butiker, produkter,
+  exempelrecept, konverteringar, mappningar); schemat ägs av
+  `environments/production/db/schema.sql` via Atlas.
 - **API 502/504:** kontrollera `rust-api`-poddarna och HTTPRoute
   `foodflow-api-route` (prefix `/api` -> `rust-api-service:8080`).
 - **OIDC-inloggning:** client-id/secret och redirect-URL ligger i
