@@ -128,6 +128,7 @@ POST   /api/recipes/:id/duplicate       # Duplicera recept
 
 GET    /api/ingredient-types           # Alla ingredienstyper
 POST   /api/ingredient-types/search    # Sök ingredienstyper
+PUT    /api/ingredient-types/:id       # Byt namn på ingredienstyp
 ```
 
 ## UI Komponenter
@@ -150,3 +151,4 @@ POST   /api/ingredient-types/search    # Sök ingredienstyper
 ## Anteckningar
 
 - 2026-12-17: Duplicering tillagd (`POST /api/recipes/:id/duplicate` + Duplicera-knapp i receptvyn).
+- 2026-12-17: Namnbyte av ingrediens (`PUT /api/ingredient-types/:id` + sida under Inställningar → Ingredienser). Recept visar alltid aktuellt namn från `ingredient_types` (sparade namn i recept-jsonb uppdateras vid läsning).

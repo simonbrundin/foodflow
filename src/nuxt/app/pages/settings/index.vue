@@ -5,7 +5,8 @@ import { getErrorMessage } from '~/utils/errors'
 const tabs = [
   { label: 'Allmänt', to: '/settings', icon: 'i-lucide-settings' },
   { label: 'Butiker', to: '/settings/stores', icon: 'i-lucide-store' },
-  { label: 'Mappningar', to: '/settings/mappings', icon: 'i-lucide-link' }
+  { label: 'Mappningar', to: '/settings/mappings', icon: 'i-lucide-link' },
+  { label: 'Ingredienser', to: '/settings/ingredients', icon: 'i-lucide-carrot' }
 ]
 
 // API Key settings
@@ -331,6 +332,15 @@ async function testApiKey() {
                 class="mr-2 h-4 w-4"
               />
               Produktmappningar
+            </UButton>
+          </NuxtLink>
+          <NuxtLink to="/settings/ingredients">
+            <UButton variant="outline">
+              <UIcon
+                name="i-lucide-carrot"
+                class="mr-2 h-4 w-4"
+              />
+              Ingredienser
             </UButton>
           </NuxtLink>
         </div>

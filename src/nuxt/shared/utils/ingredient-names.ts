@@ -7,8 +7,9 @@ export function isUuid(value: string | undefined | null): boolean {
 }
 
 /**
- * Fyller på ingredientTypeName från en id->namn-karta för ingredienser som
- * saknar namn (t.ex. importerade recept där bara UUID:t sparats i jsonb).
+ * Sätter ingredientTypeName från en id->namn-karta för ingredienser som
+ * saknar namn (t.ex. importerade recept där bara UUID:t sparats i jsonb) och
+ * uppdaterar sparade namn så att de följer aktuellt namn i ingredient_types.
  */
 export function applyIngredientNames(
   recipes: Recipe[],
@@ -17,9 +18,9 @@ export function applyIngredientNames(
   return recipes.map((recipe) => ({
     ...recipe,
     ingredients: (recipe.ingredients || []).map((ingredient) => {
-      if (ingredient.ingredientTypeName) return ingredient
       const name = namesById.get(ingredient.ingredientTypeId)
-      return name ? { ...ingredient, ingredientTypeName: name } : ingredient
+      if (!name || ingredient.ingredientTypeName === name) return ingredient
+      return { ...ingredient, ingredientTypeName: name }
     })
   }))
 }

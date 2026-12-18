@@ -26,15 +26,16 @@ describe('applyIngredientNames', () => {
     ['22222222-2222-2222-2222-222222222222', 'Annan']
   ])
 
-  it('fyller på saknat namn från id-kartan och behåller befintliga', () => {
+  it('fyller på saknat namn och uppdaterar sparade namn från id-kartan', () => {
     const [result] = applyIngredientNames([recipe], names)
     expect(result?.ingredients[0]?.ingredientTypeName).toBe('Bacon')
-    expect(result?.ingredients[1]?.ingredientTypeName).toBe('Redan namngiven')
+    expect(result?.ingredients[1]?.ingredientTypeName).toBe('Annan')
   })
 
   it('lämnar ingredienser utan träff oförändrade', () => {
     const [result] = applyIngredientNames([recipe], new Map())
     expect(result?.ingredients[0]?.ingredientTypeName).toBeUndefined()
+    expect(result?.ingredients[1]?.ingredientTypeName).toBe('Redan namngiven')
   })
 
   it('känner igen UUID:er', () => {
