@@ -36,6 +36,8 @@ interface WeekPlanRecipe {
   dayOfWeek?: number                 // 0=Måndag, 6=Söndag (valfritt)
   mealType?: 'breakfast' | 'lunch' | 'dinner' | 'snack'
   notes?: string                    // "Servera med sallad", "Ta rest till lunch"
+  leftoverPortions?: number         // Portioner av måltiden som sparas som rester
+  leftoverSourceId?: string         // Om posten är en rester-måltid: källmåltidens id
 }
 ```
 
@@ -80,6 +82,18 @@ interface WeekPlanRecipe {
 5. **Ta bort recept**
    - Enkelt klick på X
    - Bekräftelse vid fler än 1 recept
+
+6. **Planera rester**
+   - Utgå från en lagad måltid: ange lagade portioner och hur många som äts nu;
+     resten blir undansatta rester (leftoverPortions)
+   - Planera in resterna på en annan dag/måltid i veckan som en rester-post
+     (leftoverSourceId -> källmåltiden) eller lämna dem oplanerade i poolen
+   - Rester visas tydligt i veckovyn (amber-markerad kort med "Rester"-badge och
+     texten "från dag/måltid") och kan även väljas via "Lägg till"-modalen
+   - Rester får aldrig överstiga källmåltidens leftoverPortions; kopiering av en
+     vecka kopierar även rester och mappar om leftoverSourceId
+   - Rester-måltider räknas inte med när inköpslistan genereras (det lagas ju bara
+     en gång)
 
 ### Översiktsvy
 
@@ -131,6 +145,7 @@ DELETE /api/week-plan/:id/recipes/:recipeId  # Ta bort
 - [x] Drag and drop mellan dagar fungerar
 - [x] Kopiera vecka fungerar
 - [x] Generera inköpslista fungerar
+- [x] Planera rester från en måltid och visa dem tydligt i veckovyn fungerar
 
 ## Anteckningar
 
@@ -139,3 +154,8 @@ DELETE /api/week-plan/:id/recipes/:recipeId  # Ta bort
   med +/- i veckovyn är på plats. Drag and drop mellan dagar/måltider och ändra
   ordning inom en dag sparas i week_plan_recipes.position via
   PUT /api/week-plan/recipes/:id.
+- 2026-12-17: Rester tillagt: week_plan_recipes.leftover_portions (undansatta
+  portioner) och leftover_source_id (självreferens med ON DELETE CASCADE) för
+  rester-måltider. Veckovyn har omstylad mörk kalenderlayout, "Planera rester"-
+  modal per måltid, rester-kort och rester-val i Lägg till-modalen. Inköpslistan
+  hoppar över rester-poster.

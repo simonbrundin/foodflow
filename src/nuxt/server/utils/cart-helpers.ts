@@ -17,7 +17,7 @@ export async function aggregateWeekPlanIngredients(
   weekPlanId: string
 ): Promise<Map<string, AggregatedIngredient>> {
   const planRecipes = await query<{ recipe_id: string, servings: number }>(
-    'SELECT recipe_id, servings FROM week_plan_recipes WHERE week_plan_id = $1',
+    'SELECT recipe_id, servings FROM week_plan_recipes WHERE week_plan_id = $1 AND leftover_source_id IS NULL',
     [weekPlanId]
   )
 

@@ -9,6 +9,7 @@ interface UpdateRecipeBody {
   person?: string | null
   notes?: string | null
   position?: number
+  leftoverPortions?: number
 }
 
 interface RecipePositionRow {
@@ -81,6 +82,27 @@ export default defineEventHandler(async (event) => {
     notes = body.notes
   }
 
+  const isLeftoverEntry = Boolean(existing.leftover_source_id)
+  let leftoverPortions = isLeftoverEntry ? 0 : Number(existing.leftover_portions ?? 0)
+  if (body?.leftoverPortions !== undefined) {
+    if (isLeftoverEntry) {
+      if (Number(body.leftoverPortions) !== 0) {
+        throw createError({ statusCode: 400, message: 'A leftover meal cannot save leftovers' })
+      }
+    } else {
+      leftoverPortions = Number(body.leftoverPortions)
+      if (!Number.isInteger(leftoverPortions) || leftoverPortions < 0) {
+        throw createError({ statusCode: 400, message: 'leftoverPortions must be a non-negative integer' })
+      }
+      if (leftoverPortions > servings) {
+        throw createError({ statusCode: 400, message: 'leftoverPortions cannot exceed servings' })
+      }
+    }
+  } else if (!isLeftoverEntry && leftoverPortions > servings) {
+    // Portionerna sänktes under redan undansatta rester: begränsa till lagade portioner.
+    leftoverPortions = servings
+  }
+
   let position: number | undefined
   if (body?.position !== undefined) {
     position = Number(body.position)
@@ -96,6 +118,38 @@ export default defineEventHandler(async (event) => {
   let updatedPosition = Number(existing.position ?? 0)
   try {
     await client.query('BEGIN')
+
+    if (isLeftoverEntry) {
+      const sourceResult = await client.query<{ leftover_portions: number }>(
+        'SELECT leftover_portions FROM week_plan_recipes WHERE id = $1',
+        [String(existing.leftover_source_id)]
+      )
+      const sourceLeftover = Number(sourceResult.rows[0]?.leftover_portions ?? 0)
+      const othersResult = await client.query<{ reserved: number | string }>(
+        'SELECT COALESCE(SUM(servings), 0) AS reserved FROM week_plan_recipes WHERE leftover_source_id = $1 AND id <> $2',
+        [String(existing.leftover_source_id), id]
+      )
+      const others = Number(othersResult.rows[0]?.reserved ?? 0)
+      const available = Math.max(0, sourceLeftover - others)
+      if (servings > available) {
+        throw createError({
+          statusCode: 400,
+          message: `Det finns bara ${available} portioner rester kvar att planera`
+        })
+      }
+    } else {
+      const reservedResult = await client.query<{ reserved: number | string }>(
+        'SELECT COALESCE(SUM(servings), 0) AS reserved FROM week_plan_recipes WHERE leftover_source_id = $1',
+        [id]
+      )
+      const reserved = Number(reservedResult.rows[0]?.reserved ?? 0)
+      if (reserved > leftoverPortions) {
+        throw createError({
+          statusCode: 400,
+          message: `Det finns ${reserved} portioner planerade rester - ta bort dem eller öka portionerna`
+        })
+      }
+    }
 
     const planRows = await client.query<RecipePositionRow>(
       'SELECT id, day_of_week, meal_type, position FROM week_plan_recipes WHERE week_plan_id = $1 ORDER BY position, id',
@@ -116,8 +170,8 @@ export default defineEventHandler(async (event) => {
       if (recipe.id === id) {
         const entryPosition = recipe.position ?? 0
         await client.query(
-          'UPDATE week_plan_recipes SET servings = $1, day_of_week = $2, meal_type = $3, person = $4, notes = $5, position = $6 WHERE id = $7',
-          [servings, dayOfWeek, mealType, person, notes, entryPosition, id]
+          'UPDATE week_plan_recipes SET servings = $1, day_of_week = $2, meal_type = $3, person = $4, notes = $5, position = $6, leftover_portions = $7 WHERE id = $8',
+          [servings, dayOfWeek, mealType, person, notes, entryPosition, leftoverPortions, id]
         )
         updatedPosition = entryPosition
         continue
@@ -154,6 +208,8 @@ export default defineEventHandler(async (event) => {
     person: person ?? undefined,
     notes: notes ?? undefined,
     position: updatedPosition,
+    leftoverPortions,
+    leftoverSourceId: existing.leftover_source_id ? String(existing.leftover_source_id) : undefined,
     message: 'Week plan recipe updated'
   }
 })

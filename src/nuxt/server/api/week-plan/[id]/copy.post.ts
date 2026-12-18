@@ -5,6 +5,7 @@ import { isValidIsoWeek, shiftIsoWeek } from '#shared/utils/iso-week'
 import { randomUUID } from 'crypto'
 
 interface CopyRecipeRow {
+  id: string
   recipe_id: string
   servings: number
   day_of_week: number | null
@@ -12,6 +13,8 @@ interface CopyRecipeRow {
   person: string | null
   notes: string | null
   position: number
+  leftover_portions: number
+  leftover_source_id: string | null
 }
 
 interface CopyRequestBody {
@@ -69,15 +72,18 @@ export default defineEventHandler(async (event) => {
   const target = await getOrCreateWeekPlan(targetWeek, targetYear)
 
   const sourceRecipes = await query<CopyRecipeRow>(
-    `SELECT recipe_id, servings, day_of_week, meal_type, person, notes, position
+    `SELECT id, recipe_id, servings, day_of_week, meal_type, person, notes, position, leftover_portions, leftover_source_id
      FROM week_plan_recipes WHERE week_plan_id = $1`,
     [String(source.id)]
   )
 
-  for (const recipe of sourceRecipes) {
+  const idMap = new Map<string, string>()
+
+  async function insertRecipe(recipe: CopyRecipeRow, leftoverSourceId: string | null) {
     await execute(
-      `INSERT INTO week_plan_recipes (id, week_plan_id, recipe_id, servings, day_of_week, meal_type, person, notes, position)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      `INSERT INTO week_plan_recipes
+         (id, week_plan_id, recipe_id, servings, day_of_week, meal_type, person, notes, position, leftover_portions, leftover_source_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         randomUUID(),
         String(target.id),
@@ -87,9 +93,44 @@ export default defineEventHandler(async (event) => {
         recipe.meal_type,
         recipe.person,
         recipe.notes,
-        recipe.position
+        recipe.position,
+        recipe.leftover_portions,
+        leftoverSourceId
       ]
     )
+  }
+
+  // Kopiera först lagade måltider så rester-måltider kan peka på kopians källa.
+  const cooked = sourceRecipes.filter(recipe => !recipe.leftover_source_id)
+  const leftovers = sourceRecipes.filter(recipe => recipe.leftover_source_id)
+
+  for (const recipe of cooked) {
+    const newId = randomUUID()
+    idMap.set(recipe.id, newId)
+    await execute(
+      `INSERT INTO week_plan_recipes
+         (id, week_plan_id, recipe_id, servings, day_of_week, meal_type, person, notes, position, leftover_portions, leftover_source_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL)`,
+      [
+        newId,
+        String(target.id),
+        recipe.recipe_id,
+        recipe.servings,
+        recipe.day_of_week,
+        recipe.meal_type,
+        recipe.person,
+        recipe.notes,
+        recipe.position,
+        recipe.leftover_portions
+      ]
+    )
+  }
+
+  for (const recipe of leftovers) {
+    const mappedSource = idMap.get(String(recipe.leftover_source_id))
+    if (!mappedSource) continue
+    idMap.set(recipe.id, randomUUID())
+    await insertRecipe(recipe, mappedSource)
   }
 
   return {

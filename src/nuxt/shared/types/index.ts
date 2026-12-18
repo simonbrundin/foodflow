@@ -235,6 +235,10 @@ export interface WeekPlanRecipe {
   person?: string
   notes?: string
   position: number
+  /** Portioner av den lagade måltiden som sparas som rester (0 = inga rester) */
+  leftoverPortions: number
+  /** Sätts på en rester-måltid: veckoplanepostens id för måltiden resten kommer från */
+  leftoverSourceId?: string
 }
 
 export interface WeekPlan {

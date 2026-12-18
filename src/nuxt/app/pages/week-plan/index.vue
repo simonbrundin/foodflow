@@ -6,6 +6,12 @@ import { getIsoWeek, isSameLocalDate, shiftIsoWeek } from '#shared/utils/iso-wee
 import { resolveDefaultStoreId } from '#shared/utils/default-store'
 import { roundPrice } from '#shared/utils/pricing'
 import { getBucketRecipes, moveWeekPlanRecipe } from '#shared/utils/week-plan-order'
+import {
+  getAvailableLeftoverPools,
+  getRemainingLeftoverPortions,
+  getReservedLeftoverPortions,
+  isLeftoverRecipe
+} from '#shared/utils/week-plan-leftovers'
 
 interface RollingWeekPlan extends WeekPlan {
   planStartDate: string
@@ -94,6 +100,21 @@ const addForm = ref({
   servings: 4,
   person: ''
 })
+const selectedLeftoverForAdd = ref<{ source: WeekPlanRecipe, remaining: number } | null>(null)
+const addLeftoverPortions = ref(1)
+const pageError = ref('')
+
+// Leftover planning modal
+const showLeftoverModal = ref(false)
+const leftoverSource = ref<WeekPlanRecipe | null>(null)
+const leftoverError = ref('')
+const leftoverForm = ref({
+  servings: 4,
+  eaten: 4,
+  planDay: 0,
+  planMeal: 'lunch' as 'lunch' | 'dinner',
+  planPortions: 0
+})
 
 const filteredRecipesForAdd = computed(() => {
   const query = recipeSearch.value.trim().toLowerCase()
@@ -137,10 +158,160 @@ function getRecipesForDayAndMeal(dayIndex: number, mealType: string): WeekPlanRe
   return getBucketRecipes(weekPlan.value.recipes, dayIndex, mealType)
 }
 
+function getErrorMessage(error: unknown, fallback: string): string {
+  const err = error as { data?: { message?: string }, message?: string }
+  return err?.data?.message || err?.message || fallback
+}
+
+function formatDayName(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
+function getMealLabel(mealType?: string): string {
+  if (mealType === 'lunch') return 'lunch'
+  if (mealType === 'dinner') return 'middag'
+  return ''
+}
+
+function getDayLabel(dayOfWeek?: number): string {
+  if (dayOfWeek === undefined) return 'oplanerad dag'
+  return days.value.find(day => day.index === dayOfWeek)?.dayName ?? `dag ${dayOfWeek + 1}`
+}
+
+function getLeftoverSource(recipe: WeekPlanRecipe): WeekPlanRecipe | undefined {
+  if (!recipe.leftoverSourceId) return undefined
+  return weekPlan.value?.recipes.find(entry => entry.id === recipe.leftoverSourceId)
+}
+
+function getLeftoverSourceLabel(recipe: WeekPlanRecipe): string {
+  const source = getLeftoverSource(recipe)
+  if (!source) return 'rester'
+  const day = getDayLabel(source.dayOfWeek)
+  const meal = getMealLabel(source.mealType)
+  return `från ${day}${meal ? ' ' + meal : ''}`.trim()
+}
+
+function getMealSourceLabel(recipe: WeekPlanRecipe): string {
+  const day = formatDayName(getDayLabel(recipe.dayOfWeek))
+  const meal = getMealLabel(recipe.mealType)
+  return meal ? `${day} ${meal}` : day
+}
+
+function getRemainingForRecipe(recipe: WeekPlanRecipe): number {
+  return getRemainingLeftoverPortions(weekPlan.value?.recipes ?? [], recipe.id)
+}
+
+function getLeftoverAvailableForEntry(recipe: WeekPlanRecipe): number {
+  const recipes = weekPlan.value?.recipes ?? []
+  const source = getLeftoverSource(recipe)
+  if (!source) return 100
+  const setAside = Number(source.leftoverPortions ?? 0)
+  const reservedByOthers = getReservedLeftoverPortions(recipes, source.id, recipe.id)
+  return Math.max(0, setAside - reservedByOthers)
+}
+
+const leftoverPools = computed(() => getAvailableLeftoverPools(weekPlan.value?.recipes ?? []))
+const leftoverPoolsForDay = computed(() =>
+  leftoverPools.value.filter(pool =>
+    pool.source.dayOfWeek === undefined || pool.source.dayOfWeek <= selectedDay.value
+  )
+)
+const plannedLeftoverMeals = computed(() =>
+  (weekPlan.value?.recipes ?? []).filter(isLeftoverRecipe).length
+)
+const totalLeftoverPortions = computed(() =>
+  (weekPlan.value?.recipes ?? [])
+    .filter(recipe => !isLeftoverRecipe(recipe))
+    .reduce((sum, recipe) => sum + Number(recipe.leftoverPortions ?? 0), 0)
+)
+
+const leftoverExistingReserved = computed(() => {
+  if (!leftoverSource.value) return 0
+  return getReservedLeftoverPortions(weekPlan.value?.recipes ?? [], leftoverSource.value.id)
+})
+const leftoverComputedRester = computed(() =>
+  Math.max(0, leftoverForm.value.servings - leftoverForm.value.eaten)
+)
+const leftoverMaxEaten = computed(() =>
+  Math.max(0, leftoverForm.value.servings - leftoverExistingReserved.value)
+)
+const leftoverNewRemaining = computed(() =>
+  Math.max(0, leftoverComputedRester.value - leftoverExistingReserved.value)
+)
+
+watch(leftoverNewRemaining, (next, previous) => {
+  const current = leftoverForm.value.planPortions
+  if (next <= 0) {
+    leftoverForm.value.planPortions = 0
+  } else if (current <= 0 || current > next || current === previous) {
+    leftoverForm.value.planPortions = next
+  }
+})
+
+function openLeftoverModal(recipe: WeekPlanRecipe) {
+  const recipes = weekPlan.value?.recipes ?? []
+  const reserved = getReservedLeftoverPortions(recipes, recipe.id)
+  const servings = Number(recipe.servings)
+  const setAside = Math.max(0, Number(recipe.leftoverPortions ?? 0))
+  leftoverSource.value = recipe
+  leftoverError.value = ''
+  leftoverForm.value = {
+    servings,
+    eaten: Math.max(0, servings - setAside),
+    planDay: Math.min(6, (recipe.dayOfWeek ?? 0) + 1),
+    planMeal: recipe.mealType === 'lunch' ? 'dinner' : 'lunch',
+    planPortions: Math.max(0, setAside - reserved)
+  }
+  showLeftoverModal.value = true
+}
+
+async function saveLeftovers(includePlanning: boolean) {
+  const source = leftoverSource.value
+  if (!source || !weekPlan.value) return
+  const reserved = leftoverExistingReserved.value
+  const rester = leftoverComputedRester.value
+  if (rester < reserved) {
+    leftoverError.value = `Det finns redan ${reserved} portioner planerade rester - ät färre portioner eller ta bort rester först`
+    return
+  }
+
+  leftoverError.value = ''
+  try {
+    await $fetch(`/api/week-plan/recipes/${source.id}`, {
+      method: 'PUT',
+      body: {
+        servings: Number(leftoverForm.value.servings),
+        leftoverPortions: rester
+      }
+    })
+
+    const planPortions = Math.min(Number(leftoverForm.value.planPortions), leftoverNewRemaining.value)
+    if (includePlanning && planPortions > 0) {
+      await $fetch('/api/week-plan/recipes', {
+        method: 'POST',
+        body: {
+          weekPlanId: weekPlan.value.id,
+          leftoverSourceId: source.id,
+          dayOfWeek: Number(leftoverForm.value.planDay),
+          mealType: leftoverForm.value.planMeal,
+          servings: planPortions
+        }
+      })
+    }
+
+    await refreshWeekPlan()
+    showLeftoverModal.value = false
+  } catch (error) {
+    leftoverError.value = getErrorMessage(error, 'Kunde inte spara rester')
+  }
+}
+
 function openAddForm(dayIndex: number, mealType: 'lunch' | 'dinner') {
   selectedDay.value = dayIndex
   selectedRecipeForAdd.value = null
+  selectedLeftoverForAdd.value = null
   recipeSearch.value = ''
+  pageError.value = ''
   addForm.value = {
     recipe: null,
     mealType,
@@ -168,7 +339,44 @@ async function addRecipeToWeek(recipe: Recipe) {
     await refreshWeekPlan()
     showAddModal.value = false
   } catch (error) {
-    console.error('Failed to add recipe:', error)
+    pageError.value = getErrorMessage(error, 'Kunde inte lägga till recept')
+  }
+}
+
+async function addLeftoverToWeek() {
+  if (!weekPlan.value || !selectedLeftoverForAdd.value) return
+
+  try {
+    await $fetch('/api/week-plan/recipes', {
+      method: 'POST',
+      body: {
+        weekPlanId: weekPlan.value.id,
+        leftoverSourceId: selectedLeftoverForAdd.value.source.id,
+        dayOfWeek: selectedDay.value,
+        mealType: addForm.value.mealType,
+        person: addForm.value.person || null,
+        servings: addLeftoverPortions.value
+      }
+    })
+    await refreshWeekPlan()
+    showAddModal.value = false
+  } catch (error) {
+    pageError.value = getErrorMessage(error, 'Kunde inte lägga till rester')
+  }
+}
+
+function selectLeftoverForAdd(pool: { source: WeekPlanRecipe, remaining: number }) {
+  selectedRecipeForAdd.value = null
+  selectedLeftoverForAdd.value = pool
+  addLeftoverPortions.value = pool.remaining
+}
+
+function confirmAdd() {
+  if (selectedLeftoverForAdd.value) {
+    return addLeftoverToWeek()
+  }
+  if (selectedRecipeForAdd.value) {
+    return addRecipeToWeek(selectedRecipeForAdd.value)
   }
 }
 
@@ -179,7 +387,7 @@ async function removeRecipe(weekPlanRecipeId: string) {
     })
     await refreshWeekPlan()
   } catch (error) {
-    console.error('Failed to remove recipe:', error)
+    pageError.value = getErrorMessage(error, 'Kunde inte ta bort receptet')
   }
 }
 
@@ -192,9 +400,10 @@ async function updateServings(recipe: WeekPlanRecipe, delta: number) {
       method: 'PUT',
       body: { servings: nextServings }
     })
+    pageError.value = ''
     await refreshWeekPlan()
   } catch (error) {
-    console.error('Failed to update servings:', error)
+    pageError.value = getErrorMessage(error, 'Kunde inte ändra portioner')
   }
 }
 
@@ -440,7 +649,19 @@ const mealTypes = [
   { value: 'dinner', label: 'Middag', icon: 'i-lucide-moon', color: 'indigo' }
 ]
 
+const daySelectOptions = computed(() =>
+  days.value.map(day => ({
+    label: `${formatDayName(day.dayName)} ${day.dayNum} ${day.month}`,
+    value: day.index
+  }))
+)
+
+const mealSelectOptions = computed(() =>
+  mealTypes.map(meal => ({ label: meal.label, value: meal.value }))
+)
+
 function selectRecipeForAdd(recipe: Recipe) {
+  selectedLeftoverForAdd.value = null
   selectedRecipeForAdd.value = recipe
   addForm.value.recipe = recipe
   addForm.value.servings = recipe.servings
@@ -507,23 +728,67 @@ function selectRecipeForAdd(recipe: Recipe) {
       </div>
     </div>
 
+    <div
+      v-if="pageError"
+      class="flex items-center justify-between gap-3 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200"
+    >
+      <span class="flex items-center gap-2">
+        <UIcon
+          name="i-lucide-alert-circle"
+          class="h-4 w-4 shrink-0"
+        />
+        {{ pageError }}
+      </span>
+      <button
+        type="button"
+        class="shrink-0 text-red-300 hover:text-red-100"
+        aria-label="Stäng felmeddelande"
+        @click="pageError = ''"
+      >
+        <UIcon
+          name="i-lucide-x"
+          class="h-4 w-4"
+        />
+      </button>
+    </div>
+
     <!-- Summary Card -->
     <UCard class="surface-card border-0">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-4">
-          <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100">
-            <UIcon
-              name="i-lucide-calendar-check"
-              class="h-6 w-6 text-emerald-600"
-            />
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-4 sm:gap-6">
+          <div class="flex items-center gap-4">
+            <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100">
+              <UIcon
+                name="i-lucide-calendar-check"
+                class="h-6 w-6 text-emerald-600"
+              />
+            </div>
+            <div>
+              <p class="text-2xl font-bold text-gray-900">
+                {{ totalRecipes }}
+              </p>
+              <p class="text-sm text-gray-500">
+                Måltider planerade
+              </p>
+            </div>
           </div>
-          <div>
-            <p class="text-2xl font-bold text-gray-900">
-              {{ totalRecipes }}
-            </p>
-            <p class="text-sm text-gray-500">
-              Måltider planerade
-            </p>
+          <div class="hidden h-10 w-px bg-emerald-400/15 sm:block" />
+          <div class="flex items-center gap-4">
+            <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/15">
+              <UIcon
+                name="i-lucide-recycle"
+                class="h-6 w-6 text-amber-300"
+              />
+            </div>
+            <div>
+              <p class="text-2xl font-bold text-amber-100">
+                {{ plannedLeftoverMeals }}
+              </p>
+              <p class="text-sm text-slate-400">
+                Rester planerade
+                <span v-if="totalLeftoverPortions > 0">· {{ totalLeftoverPortions }} portioner undansatta</span>
+              </p>
+            </div>
           </div>
         </div>
         <UButton
@@ -540,66 +805,59 @@ function selectRecipeForAdd(recipe: Recipe) {
       </div>
     </UCard>
 
-    <!-- 9-Day Grid -->
+    <!-- Veckoschema -->
     <div
-      class="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
+      class="week-board grid gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7"
       :class="weekPlanPending ? 'opacity-60' : ''"
     >
       <div
         v-for="day in days"
         :key="day.index"
-        class="rounded-xl border-2 transition-all"
-        :class="day.isToday
-          ? 'border-emerald-400 bg-emerald-50/30'
-          : 'border-gray-200 bg-gray-50/50'"
+        class="week-day"
+        :class="{ 'week-day-today': day.isToday }"
       >
         <!-- Day Header -->
-        <div class="border-b border-gray-200 p-3">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span
-                class="text-lg font-bold"
-                :class="day.isToday ? 'text-emerald-600' : 'text-gray-900'"
-              >
-                {{ day.dayName }}
-              </span>
-              <UBadge
-                v-if="day.isToday"
-                variant="subtle"
-                color="emerald"
-                size="xs"
-              >
-                Idag
-              </UBadge>
-            </div>
-            <span class="text-sm text-gray-500">{{ day.dayNum }} {{ day.month }}</span>
+        <div class="week-day-header">
+          <div class="flex items-center gap-2">
+            <span
+              class="text-base font-bold tracking-tight"
+              :class="day.isToday ? 'text-emerald-300' : 'text-slate-100'"
+            >
+              {{ formatDayName(day.dayName) }}
+            </span>
+            <span
+              v-if="day.isToday"
+              class="today-pill"
+            >
+              Idag
+            </span>
           </div>
+          <span class="text-xs font-medium text-slate-500">{{ day.dayNum }} {{ day.month }}</span>
         </div>
 
         <!-- Meal Types -->
-        <div class="divide-y divide-gray-100">
+        <div class="week-day-body">
           <div
             v-for="meal in mealTypes"
             :key="meal.value"
-            class="p-3"
+            class="week-meal-section"
           >
             <!-- Meal Header -->
             <div class="mb-2 flex items-center justify-between">
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-1.5">
                 <UIcon
                   :name="meal.icon"
-                  class="h-4 w-4 text-gray-400"
+                  class="h-3.5 w-3.5 text-slate-500"
                 />
-                <span class="text-sm font-medium text-gray-700">{{ meal.label }}</span>
+                <span class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ meal.label }}</span>
               </div>
-              <UBadge
+              <span
                 v-if="getRecipesForDayAndMeal(day.index, meal.value).length > 0"
-                variant="subtle"
-                :color="meal.color === 'amber' ? 'amber' : 'indigo'"
-                size="xs"
+                class="meal-count"
+                :class="meal.color === 'amber' ? 'meal-count-lunch' : 'meal-count-dinner'"
               >
                 {{ getRecipesForDayAndMeal(day.index, meal.value).length }}
-              </UBadge>
+              </span>
             </div>
 
             <!-- Recipes -->
@@ -615,71 +873,129 @@ function selectRecipeForAdd(recipe: Recipe) {
                 @change="onRecipeDragChange($event, day.index, meal.value)"
               >
                 <template #item="{ element: recipe }">
-                  <div class="group relative rounded-lg bg-white p-2 shadow-sm">
-                    <div class="flex gap-2">
-                      <div class="drag-handle flex cursor-grab items-center text-gray-300 hover:text-gray-500">
+                  <div
+                    class="week-recipe-card group"
+                    :class="{ 'week-leftover-card': isLeftoverRecipe(recipe) }"
+                  >
+                    <div class="flex gap-1.5">
+                      <div class="drag-handle flex cursor-grab items-center text-slate-600 hover:text-slate-300">
                         <UIcon
                           name="i-lucide-grip-vertical"
-                          class="h-4 w-4"
+                          class="h-3.5 w-3.5"
                         />
                       </div>
-                  <img
-                    v-if="recipe.recipeImageUrl"
-                    :src="recipe.recipeImageUrl"
-                    class="h-10 w-10 rounded-md object-cover"
-                  >
-                  <div class="min-w-0 flex-1">
-                    <p class="truncate text-sm font-medium text-gray-900">
-                      {{ recipe.recipeName }}
-                    </p>
-                    <div class="flex items-center gap-1 text-xs text-gray-500">
-                      <button
-                        type="button"
-                        class="flex h-5 w-5 items-center justify-center rounded border border-gray-200 text-gray-500 hover:border-emerald-400 hover:text-emerald-600 disabled:opacity-40"
-                        :disabled="recipe.servings <= 1"
-                        aria-label="Minska portioner"
-                        @click="updateServings(recipe, -1)"
+                      <img
+                        v-if="recipe.recipeImageUrl"
+                        :src="recipe.recipeImageUrl"
+                        class="h-8 w-8 shrink-0 rounded-lg object-cover"
                       >
-                        <UIcon
-                          name="i-lucide-minus"
-                          class="h-3 w-3"
-                        />
-                      </button>
-                      <span>{{ recipe.servings }} portioner</span>
-                      <button
-                        type="button"
-                        class="flex h-5 w-5 items-center justify-center rounded border border-gray-200 text-gray-500 hover:border-emerald-400 hover:text-emerald-600"
-                        aria-label="Öka portioner"
-                        @click="updateServings(recipe, 1)"
-                      >
-                        <UIcon
-                          name="i-lucide-plus"
-                          class="h-3 w-3"
-                        />
-                      </button>
-                      <span
-                        v-if="recipe.person"
-                        class="text-emerald-600"
-                      >• {{ recipe.person }}</span>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-start justify-between gap-1">
+                          <p
+                            class="min-w-0 truncate text-xs font-semibold text-slate-100"
+                            :title="recipe.recipeName"
+                          >
+                            {{ recipe.recipeName }}
+                          </p>
+                          <button
+                            class="shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
+                            aria-label="Ta bort måltid"
+                            @click="removeRecipe(recipe.id)"
+                          >
+                            <UIcon
+                              name="i-lucide-x"
+                              class="h-3.5 w-3.5 text-slate-500 hover:text-red-400"
+                            />
+                          </button>
+                        </div>
+
+                        <div
+                          v-if="isLeftoverRecipe(recipe)"
+                          class="mt-1 flex flex-wrap items-center gap-1"
+                        >
+                          <span class="leftover-badge">
+                            <UIcon
+                              name="i-lucide-recycle"
+                              class="h-2.5 w-2.5"
+                            />
+                            Rester
+                          </span>
+                          <span class="truncate text-[10px] text-amber-200/70">{{ getLeftoverSourceLabel(recipe) }}</span>
+                        </div>
+
+                        <div class="mt-1.5 flex items-center gap-1 text-[11px] text-slate-400">
+                          <button
+                            type="button"
+                            class="servings-button"
+                            :disabled="recipe.servings <= 1"
+                            aria-label="Minska portioner"
+                            @click="updateServings(recipe, -1)"
+                          >
+                            <UIcon
+                              name="i-lucide-minus"
+                              class="h-2.5 w-2.5"
+                            />
+                          </button>
+                          <span class="whitespace-nowrap">{{ recipe.servings }} port.</span>
+                          <button
+                            type="button"
+                            class="servings-button"
+                            :disabled="isLeftoverRecipe(recipe) && recipe.servings >= getLeftoverAvailableForEntry(recipe)"
+                            aria-label="Öka portioner"
+                            @click="updateServings(recipe, 1)"
+                          >
+                            <UIcon
+                              name="i-lucide-plus"
+                              class="h-2.5 w-2.5"
+                            />
+                          </button>
+                          <span
+                            v-if="recipe.person"
+                            class="truncate text-emerald-300"
+                          >• {{ recipe.person }}</span>
+                        </div>
+
+                        <div
+                          v-if="!isLeftoverRecipe(recipe)"
+                          class="mt-1.5"
+                        >
+                          <button
+                            v-if="recipe.leftoverPortions > 0"
+                            type="button"
+                            class="leftover-pill"
+                            @click="openLeftoverModal(recipe)"
+                          >
+                            <UIcon
+                              name="i-lucide-recycle"
+                              class="h-2.5 w-2.5"
+                            />
+                            {{ recipe.leftoverPortions }} rester
+                            <span class="text-amber-200/60">
+                              {{ getRemainingForRecipe(recipe) > 0 ? `· ${getRemainingForRecipe(recipe)} kvar` : '· planerade' }}
+                            </span>
+                          </button>
+                          <button
+                            v-else
+                            type="button"
+                            class="leftover-add-link"
+                            @click="openLeftoverModal(recipe)"
+                          >
+                            <UIcon
+                              name="i-lucide-recycle"
+                              class="h-2.5 w-2.5"
+                            />
+                            Planera rester
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                  <button
-                    class="opacity-0 transition-opacity group-hover:opacity-100"
-                    @click="removeRecipe(recipe.id)"
-                  >
-                    <UIcon
-                      name="i-lucide-x"
-                      class="h-4 w-4 text-gray-400 hover:text-red-500"
-                    />
-                  </button>
-                </div>
-              </div>
                 </template>
               </draggable>
 
               <!-- Add Button -->
               <button
-                class="flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-gray-300 py-2 text-xs text-gray-400 transition-colors hover:border-emerald-400 hover:bg-white hover:text-emerald-600"
+                class="week-add-button"
                 @click="openAddForm(day.index, meal.value as 'lunch' | 'dinner')"
               >
                 <UIcon
@@ -703,7 +1019,39 @@ function selectRecipeForAdd(recipe: Recipe) {
       <template #body>
         <div class="space-y-4">
           <!-- Step 1: Select Recipe -->
-        <div v-if="!selectedRecipeForAdd">
+        <div v-if="!selectedRecipeForAdd && !selectedLeftoverForAdd">
+          <div v-if="leftoverPoolsForDay.length > 0" class="mb-4">
+            <h3 class="mb-2 flex items-center gap-2 text-sm font-medium text-amber-200">
+              <UIcon
+                name="i-lucide-recycle"
+                class="h-4 w-4"
+              />
+              Ät rester från veckan
+            </h3>
+            <div class="grid gap-2">
+              <button
+                v-for="pool in leftoverPoolsForDay"
+                :key="pool.source.id"
+                class="flex items-center gap-3 rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-left transition-colors hover:border-amber-300/60 hover:bg-amber-400/15"
+                @click="selectLeftoverForAdd(pool)"
+              >
+                <img
+                  v-if="pool.source.recipeImageUrl"
+                  :src="pool.source.recipeImageUrl"
+                  class="h-10 w-10 rounded-md object-cover"
+                >
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-sm font-medium text-amber-50">
+                    {{ pool.source.recipeName }}
+                  </p>
+                  <p class="text-xs text-amber-200/70">
+                    Från {{ getMealSourceLabel(pool.source) }} · {{ pool.remaining }} portioner kvar
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
+
           <h3 class="mb-3 text-sm font-medium text-gray-700">
             Välj recept
           </h3>
@@ -745,7 +1093,7 @@ function selectRecipeForAdd(recipe: Recipe) {
 
         <!-- Step 2: Configure -->
         <div
-          v-else
+          v-else-if="selectedRecipeForAdd"
           class="space-y-4"
         >
           <div class="flex items-center gap-3 rounded-lg bg-gray-50 p-3">
@@ -797,11 +1145,61 @@ function selectRecipeForAdd(recipe: Recipe) {
             </p>
           </div>
         </div>
+
+        <!-- Step 2b: Configure leftover meal -->
+        <div
+          v-else-if="selectedLeftoverForAdd"
+          class="space-y-4"
+        >
+          <div class="flex items-center gap-3 rounded-lg border border-amber-400/25 bg-amber-400/10 p-3">
+            <img
+              v-if="selectedLeftoverForAdd.source.recipeImageUrl"
+              :src="selectedLeftoverForAdd.source.recipeImageUrl"
+              class="h-12 w-12 rounded-md object-cover"
+            >
+            <div class="flex-1">
+              <p class="font-medium text-amber-50">
+                {{ selectedLeftoverForAdd.source.recipeName }}
+              </p>
+              <p class="text-sm text-amber-200/70">
+                Rester från {{ getMealSourceLabel(selectedLeftoverForAdd.source) }} · {{ selectedLeftoverForAdd.remaining }} portioner kvar
+              </p>
+            </div>
+            <UButton
+              size="xs"
+              variant="ghost"
+              @click="selectedLeftoverForAdd = null"
+            >
+              Ändra
+            </UButton>
+          </div>
+
+          <div>
+            <label class="mb-1 block text-sm font-medium text-gray-700">Antal portioner rester</label>
+            <UInputNumber
+              v-model="addLeftoverPortions"
+              :min="1"
+              :max="selectedLeftoverForAdd.remaining"
+              class="w-32"
+            />
+          </div>
+
+          <div>
+            <label class="mb-1 block text-sm font-medium text-gray-700">
+              Person <span class="text-xs text-gray-400">(valfritt)</span>
+            </label>
+            <UInput
+              v-model="addForm.person"
+              placeholder="t.ex. Alla, Mamma, Pappa, Barn"
+              class="w-full"
+            />
+          </div>
+        </div>
         </div>
       </template>
 
       <template
-        v-if="selectedRecipeForAdd"
+        v-if="selectedRecipeForAdd || selectedLeftoverForAdd"
         #footer
       >
         <div class="flex justify-end gap-2">
@@ -813,9 +1211,157 @@ function selectRecipeForAdd(recipe: Recipe) {
           </UButton>
           <UButton
             color="primary"
-            @click="addRecipeToWeek(selectedRecipeForAdd)"
+            @click="confirmAdd"
           >
-            Lägg till
+            {{ selectedLeftoverForAdd ? 'Lägg till rester' : 'Lägg till' }}
+          </UButton>
+        </div>
+      </template>
+    </UModal>
+
+    <!-- Leftover Planning Modal -->
+    <UModal
+      v-model:open="showLeftoverModal"
+      title="Planera rester"
+      size="md"
+    >
+      <template #body>
+        <div
+          v-if="leftoverSource"
+          class="space-y-5"
+        >
+          <div class="flex items-center gap-3 rounded-xl border border-amber-400/20 bg-amber-400/10 p-3">
+            <img
+              v-if="leftoverSource.recipeImageUrl"
+              :src="leftoverSource.recipeImageUrl"
+              class="h-12 w-12 rounded-md object-cover"
+            >
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-medium text-amber-50">
+                {{ leftoverSource.recipeName }}
+              </p>
+              <p class="text-xs text-amber-200/70">
+                {{ getMealSourceLabel(leftoverSource) }}
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="mb-1 block text-sm font-medium text-gray-700">Lagade portioner</label>
+              <UInputNumber
+                v-model="leftoverForm.servings"
+                :min="Math.max(1, leftoverExistingReserved)"
+                :max="100"
+                class="w-full"
+              />
+            </div>
+            <div>
+              <label class="mb-1 block text-sm font-medium text-gray-700">Åt nu</label>
+              <UInputNumber
+                v-model="leftoverForm.eaten"
+                :min="0"
+                :max="leftoverMaxEaten"
+                class="w-full"
+              />
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="flex items-center gap-1.5 font-medium text-amber-200">
+                <UIcon
+                  name="i-lucide-recycle"
+                  class="h-4 w-4"
+                />
+                {{ leftoverComputedRester }} portioner blir rester
+              </span>
+              <span
+                v-if="leftoverExistingReserved > 0"
+                class="whitespace-nowrap text-xs text-slate-400"
+              >
+                {{ leftoverExistingReserved }} redan planerade
+              </span>
+            </div>
+            <p
+              v-if="leftoverNewRemaining > 0"
+              class="mt-1 text-xs text-slate-400"
+            >
+              {{ leftoverNewRemaining }} portioner kvar att planera in
+            </p>
+            <p
+              v-else-if="leftoverComputedRester > 0"
+              class="mt-1 text-xs text-slate-400"
+            >
+              Alla rester är redan planerade
+            </p>
+          </div>
+
+          <div
+            v-if="leftoverNewRemaining > 0"
+            class="space-y-3"
+          >
+            <p class="text-sm font-medium text-gray-700">
+              Ät resterna
+            </p>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="mb-1 block text-sm font-medium text-gray-700">Dag</label>
+                <USelect
+                  v-model="leftoverForm.planDay"
+                  :items="daySelectOptions"
+                  class="w-full"
+                />
+              </div>
+              <div>
+                <label class="mb-1 block text-sm font-medium text-gray-700">Måltid</label>
+                <USelect
+                  v-model="leftoverForm.planMeal"
+                  :items="mealSelectOptions"
+                  class="w-full"
+                />
+              </div>
+            </div>
+            <div>
+              <label class="mb-1 block text-sm font-medium text-gray-700">Antal portioner</label>
+              <UInputNumber
+                v-model="leftoverForm.planPortions"
+                :min="1"
+                :max="leftoverNewRemaining"
+                class="w-32"
+              />
+            </div>
+          </div>
+
+          <p
+            v-if="leftoverError"
+            class="text-sm text-red-400"
+          >
+            {{ leftoverError }}
+          </p>
+        </div>
+      </template>
+
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2">
+          <UButton
+            variant="ghost"
+            @click="showLeftoverModal = false"
+          >
+            Avbryt
+          </UButton>
+          <UButton
+            variant="outline"
+            @click="saveLeftovers(false)"
+          >
+            Spara rester
+          </UButton>
+          <UButton
+            color="primary"
+            :disabled="leftoverNewRemaining <= 0"
+            @click="saveLeftovers(true)"
+          >
+            Spara och planera in
           </UButton>
         </div>
       </template>

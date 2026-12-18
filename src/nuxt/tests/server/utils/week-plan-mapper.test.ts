@@ -13,7 +13,9 @@ describe('mapWeekPlanRecipe', () => {
     meal_type: 'dinner',
     person: 'Alla',
     notes: null,
-    position: 2
+    position: 2,
+    leftover_portions: 3,
+    leftover_source_id: null
   }
 
   it('maps Monday (dayOfWeek 0) instead of dropping it as falsy', () => {
@@ -23,5 +25,12 @@ describe('mapWeekPlanRecipe', () => {
   it('maps position including zero', () => {
     expect(mapWeekPlanRecipe(row).position).toBe(2)
     expect(mapWeekPlanRecipe({ ...row, position: 0 }).position).toBe(0)
+  })
+
+  it('maps leftover fields with safe defaults', () => {
+    expect(mapWeekPlanRecipe(row).leftoverPortions).toBe(3)
+    expect(mapWeekPlanRecipe(row).leftoverSourceId).toBeUndefined()
+    expect(mapWeekPlanRecipe({ ...row, leftover_portions: null }).leftoverPortions).toBe(0)
+    expect(mapWeekPlanRecipe({ ...row, leftover_source_id: 'src-1' }).leftoverSourceId).toBe('src-1')
   })
 })

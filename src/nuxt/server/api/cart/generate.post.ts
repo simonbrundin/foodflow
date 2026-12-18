@@ -133,7 +133,7 @@ async function fetchWeekPlanIngredients(
   conversions: UnitConversionRule[]
 ) {
   const planRecipes = await query<WeekPlanRecipeRow>(
-    'SELECT recipe_id, servings FROM week_plan_recipes WHERE week_plan_id = $1',
+    'SELECT recipe_id, servings FROM week_plan_recipes WHERE week_plan_id = $1 AND leftover_source_id IS NULL',
     [weekPlanId]
   )
 

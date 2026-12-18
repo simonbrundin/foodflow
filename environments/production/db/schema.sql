@@ -148,7 +148,9 @@ CREATE TABLE IF NOT EXISTS week_plan_recipes (
     meal_type TEXT,
     person TEXT,
     notes TEXT,
-    position INTEGER NOT NULL DEFAULT 0
+    position INTEGER NOT NULL DEFAULT 0,
+    leftover_portions INTEGER NOT NULL DEFAULT 0,
+    leftover_source_id UUID REFERENCES week_plan_recipes(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS shopping_carts (
@@ -198,3 +200,4 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_store_products_store_name_unit ON store_pr
 CREATE UNIQUE INDEX IF NOT EXISTS idx_product_mappings_unique ON product_mappings(ingredient_type_id, store_id, store_product_id);
 CREATE INDEX IF NOT EXISTS idx_ingredient_conversions_ingredient ON ingredient_conversions(ingredient_type_id);
 CREATE INDEX IF NOT EXISTS idx_week_plan_recipes_position ON week_plan_recipes(week_plan_id, day_of_week, meal_type, position);
+CREATE INDEX IF NOT EXISTS idx_week_plan_recipes_leftover_source ON week_plan_recipes(leftover_source_id);

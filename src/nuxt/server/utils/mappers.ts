@@ -155,7 +155,9 @@ export function mapWeekPlanRecipe(row: Record<string, unknown>): WeekPlanRecipe 
     mealType: row.meal_type ? String(row.meal_type) as WeekPlanRecipe['mealType'] : undefined,
     person: row.person ? String(row.person) : undefined,
     notes: row.notes ? String(row.notes) : undefined,
-    position: Number(row.position ?? 0)
+    position: Number(row.position ?? 0),
+    leftoverPortions: Number(row.leftover_portions ?? 0),
+    leftoverSourceId: row.leftover_source_id ? String(row.leftover_source_id) : undefined
   }
 }
 
