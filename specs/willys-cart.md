@@ -27,9 +27,11 @@ Willys. Den anropar `POST /api/cart/:id/willys` som:
    `POST https://www.willys.se/login` med AES-krypterade uppgifter, cookie-jar
    och CSRF-token.
 5. Läser nuvarande Willys-varukorg (`GET /axfood/rest/cart`), räknar diff och
-   skickar **en** `POST /axfood/rest/cart/addProducts` med absoluta antal.
-   Produkter som ligger i Willys-varukorgen men inte längre i Foodflow-listan
-   skickas med `qty: 0` (Willys saknar delete-endpoint).
+   skickar **en** `POST /axfood/rest/cart/addProducts` med absoluta antal för
+   Foodflow-listans produkter. Varor som redan ligger i Willys-varukorgen men
+   inte finns i Foodflow-listan lämnas **orörda** – inga `qty: 0` skickas.
+   Samma produkt som finns i bägge sätts till Foodflow-listans antal
+   (idempotent: knappen kan tryckas flera gånger).
 6. Returnerar `cartUrl: https://www.willys.se/varukorg`; UI:t navigerar dit.
    Inget orderläggande eller betalning sker i Foodflow – sista klicket är
    användarens.
@@ -72,7 +74,8 @@ Fälla vid uppslagning: `op item get ... --fields password` **utan**
 
 - [x] Knapp i varukorgen för Willys som fyller butikens varukorg
 - [x] Ren HTTP mot Willys (ingen Playwright/webbläsare)
-- [x] Idempotent synk (absoluta antal, `qty: 0` tar bort)
+- [x] Idempotent synk (absoluta antal för listans produkter)
+- [x] Befintliga varor i Willys-varukorgen som inte finns i listan tas aldrig bort
 - [x] Varor markerade som köpta hoppas över
 - [x] Saknad produktkod eller omöjlig förpackningsomvandling ger tydligt fel innan något skrivs
 - [x] Redirect till willys.se/varukorg för utcheckning
@@ -85,3 +88,7 @@ Fälla vid uppslagning: `op item get ... --fields password` **utan**
   typecheck och build. Kod: `server/utils/willys-client.ts`,
   `server/api/cart/[id]/willys.post.ts`,
   `shared/utils/package-count.ts` samt knappen i `app/pages/cart/index.vue`.
+- 2026-12-19 (uppföljning): Efter önskemål ändrad till att aldrig ta bort varor.
+  Tidigare skickades `qty: 0` för Willys-varukorgsrader som saknades i
+  Foodflow-listan; nu uppdateras enbart listans produktkoder och allt annat i
+  Willys-varukorgen lämnas orört.

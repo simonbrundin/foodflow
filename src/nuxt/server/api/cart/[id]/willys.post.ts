@@ -112,27 +112,17 @@ export default defineEventHandler(async (event) => {
     const current = await client.getCart()
 
     const currentQuantities = new Map<string, number>()
-    const currentNames = new Map<string, string>()
     for (const product of current.products ?? []) {
       if (!product.code) continue
       const quantity = Number(product.quantity ?? 0)
-      if (quantity > 0) {
-        currentQuantities.set(product.code, quantity)
-        currentNames.set(product.code, product.name ?? product.code)
-      }
+      if (quantity > 0) currentQuantities.set(product.code, quantity)
     }
 
+    // Bara Foodflow-listans produkter rörs. Andra varor som redan ligger i
+    // Willys-varukorgen lämnas orörda – inga qty 0 skickas för dem.
     const changes: Array<{ code: string, qty: number }> = []
     for (const [code, qty] of desired) {
       if ((currentQuantities.get(code) ?? 0) !== qty) changes.push({ code, qty })
-    }
-
-    const removed: Array<{ code: string, name: string }> = []
-    for (const [code, quantity] of currentQuantities) {
-      if (!desired.has(code) && quantity > 0) {
-        changes.push({ code, qty: 0 })
-        removed.push({ code, name: currentNames.get(code) ?? code })
-      }
     }
 
     const updated = changes.length > 0 ? await client.addToCart(changes) : current
@@ -147,7 +137,6 @@ export default defineEventHandler(async (event) => {
         packages
       })),
       skippedChecked,
-      removedFromStoreCart: removed,
       changed: changes.length,
       totalPrice: updated.totalPrice ?? null,
       cartUrl: WILLYS_CART_URL
