@@ -519,6 +519,12 @@ function confirmAdd() {
   }
 }
 
+function openRecipeFromCard(recipe: WeekPlanRecipe, event: MouseEvent) {
+  const target = event.target as HTMLElement | null
+  if (target?.closest('button, a, .drag-handle')) return
+  navigateTo(`/recipes/${recipe.recipeId}`)
+}
+
 async function removeRecipe(weekPlanRecipeId: string) {
   try {
     await $fetch(`/api/week-plan/recipes/${weekPlanRecipeId}`, {
@@ -1074,8 +1080,9 @@ function selectRecipeForAdd(recipe: Recipe) {
               >
                 <template #item="{ element: recipe }">
                   <div
-                    class="week-recipe-card group"
+                    class="week-recipe-card group cursor-pointer"
                     :class="{ 'week-leftover-card': isLeftoverRecipe(recipe) }"
+                    @click="openRecipeFromCard(recipe, $event)"
                   >
                     <div class="flex gap-1.5">
                       <div class="drag-handle flex cursor-grab items-center text-slate-600 hover:text-slate-300">
@@ -1084,19 +1091,27 @@ function selectRecipeForAdd(recipe: Recipe) {
                           class="h-3.5 w-3.5"
                         />
                       </div>
-                      <img
+                      <NuxtLink
                         v-if="recipe.recipeImageUrl"
-                        :src="recipe.recipeImageUrl"
-                        class="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
+                        :to="`/recipes/${recipe.recipeId}`"
+                        class="shrink-0"
+                        tabindex="-1"
+                        :aria-label="`Öppna ${recipe.recipeName}`"
                       >
+                        <img
+                          :src="recipe.recipeImageUrl"
+                          class="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
+                        >
+                      </NuxtLink>
                       <div class="min-w-0 flex-1">
                         <div class="flex items-start justify-between gap-1">
-                          <p
-                            class="min-w-0 truncate text-[13px] font-semibold leading-snug text-slate-100"
-                            :title="recipe.recipeName"
+                          <NuxtLink
+                            :to="`/recipes/${recipe.recipeId}`"
+                            class="min-w-0 truncate text-[13px] font-semibold leading-snug text-slate-100 transition-colors hover:text-emerald-300 hover:underline"
+                            :title="`Öppna ${recipe.recipeName}`"
                           >
                             {{ recipe.recipeName }}
-                          </p>
+                          </NuxtLink>
                           <button
                             class="shrink-0 opacity-60 transition-opacity group-hover:opacity-100"
                             aria-label="Ta bort måltid"
