@@ -352,6 +352,13 @@ async function saveRecipe() {
 }
 
 // Ingredient management in edit mode
+const ingredientSelectItems = computed(() =>
+  (ingredientTypes.value || []).map((item: IngredientType) => ({
+    label: item.name,
+    value: item.id
+  }))
+)
+
 function addIngredient() {
   editedRecipe.value.ingredients.push({
     id: `temp_${Date.now()}`,
@@ -989,7 +996,7 @@ async function handleRemoveFromPlan(entryId: string) {
                 :key="ing.id || index"
                 class="rounded-2xl border border-slate-700/60 bg-slate-950/20 p-3"
               >
-                <div class="grid grid-cols-[4.5rem_4.5rem_minmax(0,1fr)_auto] items-end gap-2">
+                <div class="grid grid-cols-[4.5rem_4.5rem_minmax(0,1fr)] items-end gap-2">
                   <div>
                     <label class="mb-1 block text-[11px] font-semibold text-slate-500">Mängd</label>
                     <UInput
@@ -1008,30 +1015,34 @@ async function handleRemoveFromPlan(entryId: string) {
                       aria-label="Enhet"
                     />
                   </div>
-                  <div class="min-w-0">
-                    <label class="mb-1 block text-[11px] font-semibold text-slate-500">Ingrediens</label>
-                    <USelect
-                      v-model="ing.ingredientTypeId"
-                      :items="[
-                        { label: 'Välj ingrediens', value: '' },
-                        ...(ingredientTypes?.map((item: IngredientType) => ({ label: item.name, value: item.id })) || [])
-                      ]"
-                      aria-label="Ingrediens"
-                    />
+                  <div class="flex justify-end">
+                    <UButton
+                      variant="soft"
+                      color="error"
+                      size="sm"
+                      aria-label="Ta bort ingrediens"
+                      class="mb-0.5"
+                      @click="removeIngredient(index)"
+                    >
+                      <UIcon
+                        name="i-lucide-trash-2"
+                        class="h-4 w-4"
+                      />
+                    </UButton>
                   </div>
-                  <UButton
-                    variant="soft"
-                    color="error"
-                    size="sm"
-                    aria-label="Ta bort ingrediens"
-                    class="mb-0.5"
-                    @click="removeIngredient(index)"
-                  >
-                    <UIcon
-                      name="i-lucide-trash-2"
-                      class="h-4 w-4"
-                    />
-                  </UButton>
+                </div>
+                <div class="mt-3">
+                  <label class="mb-1 block text-[11px] font-semibold text-slate-500">Ingrediens</label>
+                  <USelectMenu
+                    v-model="ing.ingredientTypeId"
+                    :items="ingredientSelectItems"
+                    value-key="value"
+                    :search-input="{ placeholder: 'Sök ingrediens...' }"
+                    :ui="{ content: 'min-w-[18rem]' }"
+                    placeholder="Välj ingrediens"
+                    class="w-full"
+                    aria-label="Ingrediens"
+                  />
                 </div>
                 <div class="mt-3">
                   <label class="mb-1 block text-[11px] font-semibold text-slate-500">Anteckning</label>

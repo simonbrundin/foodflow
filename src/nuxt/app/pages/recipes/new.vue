@@ -42,13 +42,10 @@ const form = reactive({
 const isSaving = ref(false)
 const error = ref('')
 
-const ingredientOptions = computed(() => [
-  { label: 'Välj ingrediens', value: '' },
-  ...(ingredientTypes.value || []).map(ingredient => ({
-    label: ingredient.name,
-    value: ingredient.id
-  }))
-])
+const ingredientOptions = computed(() => (ingredientTypes.value || []).map(ingredient => ({
+  label: ingredient.name,
+  value: ingredient.id
+})))
 
 const unitOptions = computed(() => (units.value || []).map(unit => ({
   label: unit.shortName,
@@ -281,9 +278,13 @@ async function createRecipe() {
           </div>
           <div class="min-w-0">
             <label class="mb-1 block text-xs font-medium text-gray-500">Ingrediens</label>
-            <USelect
+            <USelectMenu
               v-model="ing.ingredientTypeId"
               :items="ingredientOptions"
+              value-key="value"
+              :search-input="{ placeholder: 'Sök ingrediens...' }"
+              placeholder="Välj ingrediens"
+              class="w-full"
             />
           </div>
           <div class="min-w-0">
