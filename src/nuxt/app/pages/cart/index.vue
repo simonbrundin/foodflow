@@ -23,6 +23,25 @@ const storeUrl = computed(() => {
   return ''
 })
 
+const isWillysStore = computed(() => storeUrl.value === storeUrls.willys)
+const pushToWillysLoading = ref(false)
+
+async function pushToWillys() {
+  if (!cart.value) return
+  error.value = null
+  pushToWillysLoading.value = true
+  try {
+    const result = await $fetch<{ cartUrl: string }>(`/api/cart/${cart.value.id}/willys`, {
+      method: 'POST'
+    })
+    window.location.assign(result.cartUrl)
+  } catch (caughtError: unknown) {
+    error.value = getErrorMessage(caughtError, 'Kunde inte lägga i Willys varukorg')
+  } finally {
+    pushToWillysLoading.value = false
+  }
+}
+
 onBeforeUnmount(() => {
   if (copyStatusTimer) clearTimeout(copyStatusTimer)
 })
@@ -398,10 +417,30 @@ async function selectSwapProduct(product: StoreProduct) {
                 {{ cart.totalPrice.toFixed(2) }} kr
               </span>
             </div>
+            <UAlert
+              v-if="error"
+              color="error"
+              variant="soft"
+              :description="error"
+            />
           </div>
 
           <template #footer>
             <div class="space-y-2">
+              <UButton
+                v-if="isWillysStore"
+                color="primary"
+                class="w-full"
+                block
+                :loading="pushToWillysLoading"
+                @click="pushToWillys"
+              >
+                <UIcon
+                  name="i-lucide-shopping-cart"
+                  class="mr-2 h-4 w-4"
+                />
+                Lägg i Willys varukorg
+              </UButton>
               <UButton
                 color="primary"
                 class="w-full"

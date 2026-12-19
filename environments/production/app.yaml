@@ -49,6 +49,14 @@ spec:
     secretKeyRef:
       name: foodflow-app-secrets
       key: NUXT_SESSION_PASSWORD
+  - name: WILLYS_USERNAME
+    secretKeyRef:
+      name: foodflow-app-secrets
+      key: WILLYS_USERNAME
+  - name: WILLYS_PASSWORD
+    secretKeyRef:
+      name: foodflow-app-secrets
+      key: WILLYS_PASSWORD
   env:
   - name: NODE_ENV
     value: production
@@ -94,6 +102,14 @@ spec:
     secretKeyRef:
       name: foodflow-app-secrets
       key: APP_URL
+  - name: WILLYS_USERNAME
+    secretKeyRef:
+      name: foodflow-app-secrets
+      key: WILLYS_USERNAME
+  - name: WILLYS_PASSWORD
+    secretKeyRef:
+      name: foodflow-app-secrets
+      key: WILLYS_PASSWORD
   database:
     instances: 3
     storage: 2Gi
