@@ -8,6 +8,7 @@ import {
   type RecipeWithScale
 } from '#shared/utils/ingredient-aggregate'
 import type { UnitConversionRule, UnitConversionUnit } from '#shared/utils/unit-conversion'
+import { isValidOrderStartDay } from '#shared/utils/order-window'
 import { loadUnitConversionData } from '~/server/utils/unit-conversions'
 
 interface GeneratedCartResult {
@@ -50,6 +51,7 @@ interface CartSummary {
   estimatedPrice: number
   weekPlanId: string
   weekPlanName: string
+  fromDayOfWeek: number | null
 }
 
 interface WeekPlanRecipeRow {
@@ -68,6 +70,7 @@ export default defineEventHandler(async (event): Promise<GeneratedCartResult> =>
   const { weekPlanId, storeId } = body
 
   validateRequest(weekPlanId, storeId)
+  const fromDayOfWeek = normalizeFromDayOfWeek(body?.fromDayOfWeek)
 
   const weekPlan = await fetchWeekPlan(weekPlanId)
   const store = await fetchStore(storeId)
@@ -75,7 +78,8 @@ export default defineEventHandler(async (event): Promise<GeneratedCartResult> =>
   const weekPlanIngredients = await fetchWeekPlanIngredients(
     weekPlanId,
     unitsAndConversions.units,
-    unitsAndConversions.conversions
+    unitsAndConversions.conversions,
+    fromDayOfWeek
   )
 
   const mappings = await getStoreMappings(storeId)
@@ -88,9 +92,21 @@ export default defineEventHandler(async (event): Promise<GeneratedCartResult> =>
     products,
     ingredientTypes,
     weekPlan,
-    store
+    store,
+    fromDayOfWeek
   )
 })
+
+function normalizeFromDayOfWeek(value: unknown): number | null {
+  if (value === undefined || value === null) return null
+  if (!isValidOrderStartDay(value)) {
+    throw createError({
+      statusCode: 400,
+      message: 'fromDayOfWeek must be an integer between 0 and 6'
+    })
+  }
+  return value
+}
 
 function validateRequest(weekPlanId: unknown, storeId: unknown): void {
   if (!weekPlanId || !storeId) {
@@ -130,11 +146,17 @@ async function fetchStore(storeId: unknown) {
 async function fetchWeekPlanIngredients(
   weekPlanId: unknown,
   units: UnitConversionUnit[],
-  conversions: UnitConversionRule[]
+  conversions: UnitConversionRule[],
+  fromDayOfWeek: number | null
 ) {
+  // Rester lagas redan en gång och hoppas över. fromDayOfWeek gör att man kan
+  // beställa vilken veckodag som helst utan att handla för passerade dagar;
+  // oplanerade recept (utan dag) ingår alltid.
   const planRecipes = await query<WeekPlanRecipeRow>(
-    'SELECT recipe_id, servings FROM week_plan_recipes WHERE week_plan_id = $1 AND leftover_source_id IS NULL',
-    [weekPlanId]
+    `SELECT recipe_id, servings FROM week_plan_recipes
+     WHERE week_plan_id = $1 AND leftover_source_id IS NULL
+       AND ($2::integer IS NULL OR day_of_week IS NULL OR day_of_week >= $2)`,
+    [weekPlanId, fromDayOfWeek]
   )
 
   const recipes: RecipeWithScale[] = []
@@ -171,7 +193,8 @@ function buildCartResponse(
   products: MappedStoreProduct[],
   ingredientTypes: Array<{ id: string, name: string, category: string }>,
   weekPlan: Record<string, unknown>,
-  store: Record<string, unknown>
+  store: Record<string, unknown>,
+  fromDayOfWeek: number | null
 ): GeneratedCartResult {
   const mappedIngredients: MappedIngredient[] = []
   const unmappedIngredients: UnmappedIngredient[] = []
@@ -243,7 +266,8 @@ function buildCartResponse(
       totalUnmapped: unmappedIngredients.length,
       estimatedPrice: Math.round(totalPrice * 100) / 100,
       weekPlanId: String(weekPlan.id),
-      weekPlanName: String(weekPlan.name)
+      weekPlanName: String(weekPlan.name),
+      fromDayOfWeek
     }
   }
 }

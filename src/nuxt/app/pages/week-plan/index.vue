@@ -2,8 +2,12 @@
 import type { Recipe, Store, StoreProduct, WeekPlan, WeekPlanRecipe } from '~/types'
 import draggable from 'vuedraggable'
 import { allUnmappedIngredientsSelected, estimateSelectedProductsPrice } from '#shared/utils/cart-selection'
-import { getIsoWeek, isSameLocalDate, shiftIsoWeek } from '#shared/utils/iso-week'
+import { getIsoWeek, isSameLocalDate, shiftIsoWeek, startOfLocalDay } from '#shared/utils/iso-week'
 import { resolveDefaultStoreId } from '#shared/utils/default-store'
+import {
+  filterRecipesForOrderWindow,
+  getDefaultOrderStartDay
+} from '#shared/utils/order-window'
 import { roundPrice } from '#shared/utils/pricing'
 import { getBucketRecipes, moveWeekPlanRecipe } from '#shared/utils/week-plan-order'
 import {
@@ -180,16 +184,22 @@ const days = computed(() => {
   if (!weekPlan.value?.planStartDate) return []
   const start = new Date(weekPlan.value.planStartDate)
   const today = new Date(weekPlan.value.today)
+  const todayStart = startOfLocalDay(today)
+  const tomorrow = new Date(todayStart)
+  tomorrow.setDate(tomorrow.getDate() + 1)
   return Array.from({ length: 7 }, (_, i) => {
     const date = new Date(start)
     date.setDate(date.getDate() + i)
+    const dayStart = startOfLocalDay(date)
     return {
       index: i,
       date,
       dayName: date.toLocaleDateString('sv-SE', { weekday: 'short' }),
       dayNum: date.getDate(),
       month: date.toLocaleDateString('sv-SE', { month: 'short' }),
-      isToday: isSameLocalDate(date, today)
+      isToday: isSameLocalDate(date, today),
+      isTomorrow: isSameLocalDate(date, tomorrow),
+      isPast: dayStart.getTime() < todayStart.getTime()
     }
   })
 })
@@ -199,6 +209,55 @@ const weekRangeLabel = computed(() => {
   const format = (value: string) => new Date(value).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' })
   return `${format(weekPlan.value.planStartDate)} – ${format(weekPlan.value.planEndDate)}`
 })
+
+// Inköpslistans fönster: från valfri dag till veckans slut så att man kan
+// beställa vilken veckodag som helst utan att handla för redan lagade dagar.
+const orderStartDay = ref(0)
+
+const defaultOrderStartDay = computed(() => {
+  if (!weekPlan.value?.planStartDate) return 0
+  return getDefaultOrderStartDay({
+    planStartDate: weekPlan.value.planStartDate,
+    today: weekPlan.value.today
+  })
+})
+
+const nonLeftoverRecipes = computed(() =>
+  (weekPlan.value?.recipes ?? []).filter(recipe => !isLeftoverRecipe(recipe))
+)
+
+const defaultWindowRecipes = computed(() =>
+  filterRecipesForOrderWindow(nonLeftoverRecipes.value, defaultOrderStartDay.value)
+)
+
+const orderWindowRecipes = computed(() =>
+  filterRecipesForOrderWindow(nonLeftoverRecipes.value, orderStartDay.value)
+)
+
+const orderWindowPortions = computed(() =>
+  orderWindowRecipes.value.reduce((sum, recipe) => sum + Number(recipe.servings || 0), 0)
+)
+
+function describeOrderStart(dayIndex: number): string {
+  const day = days.value.find(entry => entry.index === dayIndex)
+  if (!day) return ''
+  if (day.isToday) return 'från idag'
+  if (day.isTomorrow) return 'från imorgon'
+  if (dayIndex === 0 || day.isPast) return 'hela veckan'
+  return `från ${formatDayName(day.dayName).toLowerCase()}`
+}
+
+const heroWindowLabel = computed(() => describeOrderStart(defaultOrderStartDay.value))
+const orderWindowLabel = computed(() => describeOrderStart(orderStartDay.value))
+
+const orderStartOptions = computed(() =>
+  days.value.map(day => ({
+    value: day.index,
+    label: day.index === 0
+      ? `Hela veckan – från ${formatDayName(day.dayName).toLowerCase()} ${day.dayNum}`
+      : `Från ${formatDayName(day.dayName).toLowerCase()} ${day.dayNum} ${day.month}`
+  }))
+)
 
 
 function getRecipesForDayAndMeal(dayIndex: number, mealType: string): WeekPlanRecipe[] {
@@ -591,6 +650,7 @@ async function openCartGenerator() {
     stores.value || [],
     settings.value?.default_store_id?.value
   )
+  orderStartDay.value = defaultOrderStartDay.value
   resetCartPreview()
   showCartGenerator.value = true
 }
@@ -604,7 +664,8 @@ async function generateCart() {
       method: 'POST',
       body: {
         weekPlanId: weekPlan.value.id,
-        storeId: selectedStoreId.value
+        storeId: selectedStoreId.value,
+        fromDayOfWeek: orderStartDay.value
       }
     })
 
@@ -755,39 +816,56 @@ function selectRecipeForAdd(recipe: Recipe) {
     <!-- Header -->
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-600">
+        <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-500">
           Planera måltider
         </p>
-        <h1 class="mt-1 text-3xl font-extrabold tracking-tight text-gray-950">
-          {{ weekPlan?.weekNumber ? `Vecka ${weekPlan.weekNumber}, ${weekPlan.year}` : 'Veckoplanering' }}
-        </h1>
-        <p class="text-sm text-gray-500">
-          {{ weekRangeLabel }}
-        </p>
+        <div class="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <h1 class="text-3xl font-extrabold tracking-tight text-gray-950">
+            {{ weekPlan?.weekNumber ? `Vecka ${weekPlan.weekNumber}` : 'Veckoplanering' }}
+          </h1>
+          <span
+            v-if="weekPlan?.year"
+            class="text-base font-semibold text-slate-400"
+          >{{ weekPlan.year }}</span>
+          <span
+            v-if="weekRangeLabel"
+            class="text-sm text-slate-500"
+          >· {{ weekRangeLabel }}</span>
+        </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <UButton
-          variant="outline"
-          size="sm"
-          icon="i-lucide-chevron-left"
-          aria-label="Föregående vecka"
-          @click="goToWeek(-1)"
-        />
-        <UButton
-          v-if="!isCurrentWeek"
-          variant="outline"
-          size="sm"
-          @click="goToCurrentWeek"
-        >
-          Denna vecka
-        </UButton>
-        <UButton
-          variant="outline"
-          size="sm"
-          icon="i-lucide-chevron-right"
-          aria-label="Nästa vecka"
-          @click="goToWeek(1)"
-        />
+        <div class="week-nav">
+          <button
+            type="button"
+            class="week-nav-button"
+            aria-label="Föregående vecka"
+            @click="goToWeek(-1)"
+          >
+            <UIcon
+              name="i-lucide-chevron-left"
+              class="h-4 w-4"
+            />
+          </button>
+          <button
+            v-if="!isCurrentWeek"
+            type="button"
+            class="week-nav-today"
+            @click="goToCurrentWeek"
+          >
+            Denna vecka
+          </button>
+          <button
+            type="button"
+            class="week-nav-button"
+            aria-label="Nästa vecka"
+            @click="goToWeek(1)"
+          >
+            <UIcon
+              name="i-lucide-chevron-right"
+              class="h-4 w-4"
+            />
+          </button>
+        </div>
         <UButton
           variant="outline"
           size="sm"
@@ -796,16 +874,16 @@ function selectRecipeForAdd(recipe: Recipe) {
           :loading="isCopyingWeek"
           @click="copyWeek"
         >
-          Kopiera vecka
+          Kopiera
         </UButton>
         <UButton
-          variant="outline"
+          variant="ghost"
           size="sm"
           color="error"
           icon="i-lucide-trash-2"
           @click="deleteWeek"
         >
-          Radera vecka
+          Radera
         </UButton>
       </div>
     </div>
@@ -834,47 +912,65 @@ function selectRecipeForAdd(recipe: Recipe) {
       </button>
     </div>
 
-    <!-- Summary Card -->
-    <UCard class="surface-card border-0">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div class="flex flex-wrap items-center gap-4 sm:gap-6">
-          <div class="flex items-center gap-4">
-            <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100">
-              <UIcon
-                name="i-lucide-calendar-check"
-                class="h-6 w-6 text-emerald-600"
-              />
-            </div>
-            <div>
-              <p class="text-2xl font-bold text-gray-900">
-                {{ totalRecipes }}
-              </p>
-              <p class="text-sm text-gray-500">
-                Måltider planerade
-              </p>
-            </div>
-          </div>
-          <div class="hidden h-10 w-px bg-emerald-400/15 sm:block" />
-          <div class="flex items-center gap-4">
-            <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/15">
-              <UIcon
-                name="i-lucide-recycle"
-                class="h-6 w-6 text-amber-300"
-              />
-            </div>
-            <div>
-              <p class="text-2xl font-bold text-amber-100">
-                {{ plannedLeftoverMeals }}
-              </p>
-              <p class="text-sm text-slate-400">
-                Rester planerade
-                <span v-if="totalLeftoverPortions > 0">· {{ totalLeftoverPortions }} portioner undansatta</span>
-              </p>
-            </div>
+    <!-- Sammanfattning -->
+    <div class="week-hero">
+      <div class="week-hero-stats">
+        <div class="week-stat">
+          <span class="week-stat-icon week-stat-icon-emerald">
+            <UIcon
+              name="i-lucide-utensils"
+              class="h-4 w-4"
+            />
+          </span>
+          <div>
+            <p class="week-stat-value">
+              {{ totalRecipes }}
+            </p>
+            <p class="week-stat-label">
+              Måltider planerade
+            </p>
           </div>
         </div>
+        <div class="week-stat">
+          <span class="week-stat-icon week-stat-icon-amber">
+            <UIcon
+              name="i-lucide-recycle"
+              class="h-4 w-4"
+            />
+          </span>
+          <div>
+            <p class="week-stat-value week-stat-value-amber">
+              {{ plannedLeftoverMeals }}
+            </p>
+            <p class="week-stat-label">
+              Rester planerade
+              <span v-if="totalLeftoverPortions > 0">· {{ totalLeftoverPortions }} port.</span>
+            </p>
+          </div>
+        </div>
+        <div class="week-stat">
+          <span class="week-stat-icon week-stat-icon-indigo">
+            <UIcon
+              name="i-lucide-shopping-basket"
+              class="h-4 w-4"
+            />
+          </span>
+          <div>
+            <p class="week-stat-value">
+              {{ defaultWindowRecipes.length }}
+            </p>
+            <p class="week-stat-label">
+              Att handla för
+              <span class="text-slate-500">· {{ heroWindowLabel }}</span>
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="week-hero-action">
         <UButton
           color="primary"
+          size="lg"
+          class="rounded-xl"
           :disabled="totalRecipes === 0"
           @click="openCartGenerator"
         >
@@ -884,8 +980,11 @@ function selectRecipeForAdd(recipe: Recipe) {
           />
           Skapa inköpslista
         </UButton>
+        <p class="mt-2 text-center text-xs text-slate-500">
+          {{ defaultWindowRecipes.length }} måltider · {{ heroWindowLabel }}
+        </p>
       </div>
-    </UCard>
+    </div>
 
     <!-- Veckoschema -->
     <div
@@ -896,25 +995,43 @@ function selectRecipeForAdd(recipe: Recipe) {
         v-for="day in days"
         :key="day.index"
         class="week-day"
-        :class="{ 'week-day-today': day.isToday }"
+        :class="{ 'week-day-today': day.isToday, 'week-day-past': day.isPast }"
       >
         <!-- Day Header -->
         <div class="week-day-header">
           <div class="flex items-center gap-2">
             <span
-              class="text-base font-bold tracking-tight"
-              :class="day.isToday ? 'text-emerald-300' : 'text-slate-100'"
+              class="week-day-number"
+              :class="{ 'week-day-number-today': day.isToday }"
             >
-              {{ formatDayName(day.dayName) }}
+              {{ day.dayNum }}
             </span>
+            <div class="leading-tight">
+              <p
+                class="text-sm font-bold tracking-tight"
+                :class="day.isToday ? 'text-emerald-200' : day.isPast ? 'text-slate-400' : 'text-slate-100'"
+              >
+                {{ formatDayName(day.dayName) }}
+              </p>
+              <p class="text-[10px] font-medium uppercase tracking-wider text-slate-500">
+                {{ day.month }}
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
             <span
               v-if="day.isToday"
               class="today-pill"
-            >
-              Idag
-            </span>
+            >Idag</span>
+            <span
+              v-else-if="day.isTomorrow"
+              class="tomorrow-pill"
+            >Imorgon</span>
+            <span
+              v-else-if="day.isPast"
+              class="past-pill"
+            >Passerad</span>
           </div>
-          <span class="text-xs font-medium text-slate-500">{{ day.dayNum }} {{ day.month }}</span>
         </div>
 
         <!-- Meal Types -->
@@ -929,9 +1046,10 @@ function selectRecipeForAdd(recipe: Recipe) {
               <div class="flex items-center gap-1.5">
                 <UIcon
                   :name="meal.icon"
-                  class="h-3.5 w-3.5 text-slate-500"
+                  class="h-3.5 w-3.5"
+                  :class="meal.color === 'amber' ? 'text-amber-300/75' : 'text-indigo-300/75'"
                 />
-                <span class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ meal.label }}</span>
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{{ meal.label }}</span>
               </div>
               <span
                 v-if="getRecipesForDayAndMeal(day.index, meal.value).length > 0"
@@ -969,18 +1087,18 @@ function selectRecipeForAdd(recipe: Recipe) {
                       <img
                         v-if="recipe.recipeImageUrl"
                         :src="recipe.recipeImageUrl"
-                        class="h-8 w-8 shrink-0 rounded-lg object-cover"
+                        class="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
                       >
                       <div class="min-w-0 flex-1">
                         <div class="flex items-start justify-between gap-1">
                           <p
-                            class="min-w-0 truncate text-xs font-semibold text-slate-100"
+                            class="min-w-0 truncate text-[13px] font-semibold leading-snug text-slate-100"
                             :title="recipe.recipeName"
                           >
                             {{ recipe.recipeName }}
                           </p>
                           <button
-                            class="shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
+                            class="shrink-0 opacity-60 transition-opacity group-hover:opacity-100"
                             aria-label="Ta bort måltid"
                             @click="removeRecipe(recipe.id)"
                           >
@@ -1018,7 +1136,7 @@ function selectRecipeForAdd(recipe: Recipe) {
                               class="h-2.5 w-2.5"
                             />
                           </button>
-                          <span class="whitespace-nowrap">{{ recipe.servings }} port.</span>
+                          <span class="whitespace-nowrap font-semibold text-slate-200">{{ recipe.servings }} port.</span>
                           <button
                             type="button"
                             class="servings-button"
@@ -1084,7 +1202,7 @@ function selectRecipeForAdd(recipe: Recipe) {
                   name="i-lucide-plus"
                   class="h-3 w-3"
                 />
-                Lägg till
+                Lägg till {{ meal.label.toLowerCase() }}
               </button>
             </div>
           </div>
@@ -1532,11 +1650,33 @@ function selectRecipeForAdd(recipe: Recipe) {
               </p>
             </button>
           </div>
+
+          <div class="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-slate-100">
+                  Vilka dagar ska handlas?
+                </p>
+                <p class="mt-0.5 text-xs text-slate-400">
+                  Välj startdag – dagar före den hoppas över, så du kan beställa vilken veckodag som helst.
+                </p>
+              </div>
+              <USelect
+                v-model="orderStartDay"
+                :items="orderStartOptions"
+                class="w-56"
+              />
+            </div>
+            <p class="mt-3 text-xs text-slate-400">
+              {{ orderWindowLabel }} · {{ orderWindowRecipes.length }} måltider · {{ orderWindowPortions }} portioner
+            </p>
+          </div>
+
           <div class="mt-4 flex justify-end">
             <UButton
               color="primary"
               :loading="isGeneratingCart"
-              :disabled="!selectedStoreId"
+              :disabled="!selectedStoreId || orderWindowRecipes.length === 0"
               @click="generateCart"
             >
               Generera inköpslista
@@ -1549,6 +1689,10 @@ function selectRecipeForAdd(recipe: Recipe) {
           v-else
           class="space-y-6"
         >
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">
+            Inköpslista · {{ orderWindowLabel }} · {{ orderWindowRecipes.length }} måltider
+          </p>
+
           <!-- Summary -->
           <div class="rounded-lg bg-emerald-50 p-4">
             <div class="flex items-center justify-between">

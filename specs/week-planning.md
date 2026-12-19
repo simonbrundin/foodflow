@@ -165,3 +165,11 @@ DELETE /api/week-plan/:id/recipes/:recipeId  # Ta bort
   (standard: dagen efter, lunch efter middag via getDefaultLeftoverTarget).
   Båda posterna skapas med ett klick. Senast använda värden för äts nu/rester
   sparas i localStorage så nästa måltid är förifylld.
+- 2026-12-19: Veckovyn har fått ny formgivning (veckonavigering, sammanfattningskort
+  med måltider/rester/att handla för, dagmarkeringar Idag/Imorgon/Passerad och
+  tydligare receptkort). Inköpslistan kan skapas från valfri dag i veckan
+  (`fromDayOfWeek` i `POST /api/cart/generate`): pågående vecka börjar på dagens
+  dag så passerade dagar hoppas över, framtida/passerade veckor och måndag tar
+  hela veckan. Oplanerade recept (utan dag) ingår alltid. Hjälpare i
+  `shared/utils/order-window.ts` med tester. Därmed spelar det ingen roll vilken
+  veckodag man beställer.

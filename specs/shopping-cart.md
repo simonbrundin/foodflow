@@ -177,3 +177,7 @@ POST   /api/cart/:id/complete                    # Markera som färdig
   veckoplanets varukorg sparas) och prisomräkning vid alla ändringar. Verifierat med 92 tester,
   typecheck, build och röktest mot temporär Postgres (kvantitet, produktbyte, 400 för produkt från
   annan butik, aggregering till 58 kr, export och SSR /cart).
+- 2026-12-19: Inköpslistan kan genereras från valfri dag i veckan
+  (fromDayOfWeek i POST /api/cart/generate). Pågående vecka börjar på dagens dag,
+  så dagar som redan passerat inte handlas; framtida/passerade veckor tar hela
+  veckan. Oplanerade recept (utan dag) ingår alltid. Se shared/utils/order-window.ts.
