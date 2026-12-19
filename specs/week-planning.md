@@ -159,3 +159,9 @@ DELETE /api/week-plan/:id/recipes/:recipeId  # Ta bort
   rester-måltider. Veckovyn har omstylad mörk kalenderlayout, "Planera rester"-
   modal per måltid, rester-kort och rester-val i Lägg till-modalen. Inköpslistan
   hoppar över rester-poster.
+- 2026-12-17 (senare): Förenklat rester-flödet: i Lägg till-modalen anger man
+  "Äts nu" och "Blir rester" (totalt antal portioner räknas ut), och om rester
+  finns kan man med en växel planera in dem direkt på nästa dags lunch/middag
+  (standard: dagen efter, lunch efter middag via getDefaultLeftoverTarget).
+  Båda posterna skapas med ett klick. Senast använda värden för äts nu/rester
+  sparas i localStorage så nästa måltid är förifylld.

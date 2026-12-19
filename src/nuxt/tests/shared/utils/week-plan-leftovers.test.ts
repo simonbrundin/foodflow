@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   getAvailableLeftoverPools,
+  getDefaultLeftoverTarget,
   getLeftoverPools,
   getRemainingLeftoverPortions,
   getReservedLeftoverPortions,
@@ -23,6 +24,24 @@ const tacos: Entry = {
   servings: 6,
   leftoverPortions: 3
 }
+
+describe('getDefaultLeftoverTarget', () => {
+  it('plans dinner leftovers for lunch the next day', () => {
+    expect(getDefaultLeftoverTarget(0, 'dinner')).toEqual({ dayOfWeek: 1, mealType: 'lunch' })
+  })
+
+  it('plans lunch leftovers for dinner the next day', () => {
+    expect(getDefaultLeftoverTarget(2, 'lunch')).toEqual({ dayOfWeek: 3, mealType: 'dinner' })
+  })
+
+  it('never plans past sunday', () => {
+    expect(getDefaultLeftoverTarget(6, 'dinner')).toEqual({ dayOfWeek: 6, mealType: 'lunch' })
+  })
+
+  it('falls back to monday when the source day is missing', () => {
+    expect(getDefaultLeftoverTarget(undefined, undefined)).toEqual({ dayOfWeek: 1, mealType: 'dinner' })
+  })
+})
 
 describe('leftover helpers', () => {
   it('treats a recipe as leftover only when it has a leftoverSourceId', () => {

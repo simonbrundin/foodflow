@@ -8,6 +8,7 @@ import { roundPrice } from '#shared/utils/pricing'
 import { getBucketRecipes, moveWeekPlanRecipe } from '#shared/utils/week-plan-order'
 import {
   getAvailableLeftoverPools,
+  getDefaultLeftoverTarget,
   getRemainingLeftoverPortions,
   getReservedLeftoverPortions,
   isLeftoverRecipe
@@ -97,8 +98,55 @@ const recipeSearch = ref('')
 const addForm = ref({
   recipe: null as Recipe | null,
   mealType: 'dinner' as 'lunch' | 'dinner',
-  servings: 4,
+  eaten: 4,
+  leftoverPortions: 0,
+  planLeftovers: true,
+  leftoverDay: 0,
+  leftoverMeal: 'lunch' as 'lunch' | 'dinner',
   person: ''
+})
+
+interface RememberedAddDefaults {
+  eaten: number
+  leftoverPortions: number
+}
+
+const ADD_DEFAULTS_KEY = 'foodflow:week-plan:add-defaults'
+
+function loadRememberedAddDefaults(): RememberedAddDefaults | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(ADD_DEFAULTS_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<RememberedAddDefaults>
+    const eaten = Math.max(0, Math.floor(Number(parsed.eaten) || 0))
+    const leftoverPortions = Math.max(0, Math.floor(Number(parsed.leftoverPortions) || 0))
+    if (eaten + leftoverPortions < 1) return null
+    return { eaten, leftoverPortions }
+  } catch {
+    return null
+  }
+}
+
+function rememberAddDefaults(defaults: RememberedAddDefaults) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(ADD_DEFAULTS_KEY, JSON.stringify(defaults))
+  } catch {
+    // ignorera t.ex. blockerad lagring
+  }
+}
+
+const totalAddServings = computed(() => {
+  const eaten = Math.max(0, Math.floor(Number(addForm.value.eaten) || 0))
+  const leftover = Math.max(0, Math.floor(Number(addForm.value.leftoverPortions) || 0))
+  return eaten + leftover
+})
+
+const canConfirmAdd = computed(() => {
+  if (selectedLeftoverForAdd.value) return Number(addLeftoverPortions.value) > 0
+  if (selectedRecipeForAdd.value) return totalAddServings.value > 0
+  return false
 })
 const selectedLeftoverForAdd = ref<{ source: WeekPlanRecipe, remaining: number } | null>(null)
 const addLeftoverPortions = ref(1)
@@ -255,11 +303,12 @@ function openLeftoverModal(recipe: WeekPlanRecipe) {
   const setAside = Math.max(0, Number(recipe.leftoverPortions ?? 0))
   leftoverSource.value = recipe
   leftoverError.value = ''
+  const target = getDefaultLeftoverTarget(recipe.dayOfWeek, recipe.mealType)
   leftoverForm.value = {
     servings,
     eaten: Math.max(0, servings - setAside),
-    planDay: Math.min(6, (recipe.dayOfWeek ?? 0) + 1),
-    planMeal: recipe.mealType === 'lunch' ? 'dinner' : 'lunch',
+    planDay: target.dayOfWeek,
+    planMeal: target.mealType,
     planPortions: Math.max(0, setAside - reserved)
   }
   showLeftoverModal.value = true
@@ -312,10 +361,16 @@ function openAddForm(dayIndex: number, mealType: 'lunch' | 'dinner') {
   selectedLeftoverForAdd.value = null
   recipeSearch.value = ''
   pageError.value = ''
+  const remembered = loadRememberedAddDefaults()
+  const target = getDefaultLeftoverTarget(dayIndex, mealType)
   addForm.value = {
     recipe: null,
     mealType,
-    servings: 4,
+    eaten: remembered?.eaten ?? 4,
+    leftoverPortions: remembered?.leftoverPortions ?? 0,
+    planLeftovers: true,
+    leftoverDay: target.dayOfWeek,
+    leftoverMeal: target.mealType,
     person: ''
   }
   showAddModal.value = true
@@ -324,18 +379,43 @@ function openAddForm(dayIndex: number, mealType: 'lunch' | 'dinner') {
 async function addRecipeToWeek(recipe: Recipe) {
   if (!weekPlan.value) return
 
+  const eaten = Math.max(0, Math.floor(Number(addForm.value.eaten) || 0))
+  const leftoverPortions = Math.max(0, Math.floor(Number(addForm.value.leftoverPortions) || 0))
+  const servings = eaten + leftoverPortions
+  if (servings < 1) {
+    pageError.value = 'Ange minst en portion'
+    return
+  }
+
   try {
-    await $fetch('/api/week-plan/recipes', {
+    const created = await $fetch<{ id: string }>('/api/week-plan/recipes', {
       method: 'POST',
       body: {
         weekPlanId: weekPlan.value.id,
         recipeId: recipe.id,
-        servings: addForm.value.servings || recipe.servings,
+        servings,
+        leftoverPortions,
         dayOfWeek: selectedDay.value,
         mealType: addForm.value.mealType,
         person: addForm.value.person || null
       }
     })
+
+    if (leftoverPortions > 0 && addForm.value.planLeftovers) {
+      await $fetch('/api/week-plan/recipes', {
+        method: 'POST',
+        body: {
+          weekPlanId: weekPlan.value.id,
+          leftoverSourceId: created.id,
+          dayOfWeek: Number(addForm.value.leftoverDay),
+          mealType: addForm.value.leftoverMeal,
+          person: addForm.value.person || null,
+          servings: leftoverPortions
+        }
+      })
+    }
+
+    rememberAddDefaults({ eaten, leftoverPortions })
     await refreshWeekPlan()
     showAddModal.value = false
   } catch (error) {
@@ -664,7 +744,9 @@ function selectRecipeForAdd(recipe: Recipe) {
   selectedLeftoverForAdd.value = null
   selectedRecipeForAdd.value = recipe
   addForm.value.recipe = recipe
-  addForm.value.servings = recipe.servings
+  if (!loadRememberedAddDefaults()) {
+    addForm.value.eaten = recipe.servings
+  }
 }
 </script>
 
@@ -1119,15 +1201,69 @@ function selectRecipeForAdd(recipe: Recipe) {
             </UButton>
           </div>
 
-          <!-- Servings -->
-          <div>
-            <label class="mb-1 block text-sm font-medium text-gray-700">Antal portioner</label>
-            <UInputNumber
-              v-model="addForm.servings"
-              :min="1"
-              :max="20"
-              class="w-32"
+          <!-- Servings: eaten now + leftovers -->
+          <div class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="mb-1 block text-sm font-medium text-gray-700">Äts nu</label>
+                <UInputNumber
+                  v-model="addForm.eaten"
+                  :min="0"
+                  :max="100"
+                  class="w-full"
+                />
+              </div>
+              <div>
+                <label class="mb-1 block text-sm font-medium text-gray-700">Blir rester</label>
+                <UInputNumber
+                  v-model="addForm.leftoverPortions"
+                  :min="0"
+                  :max="100"
+                  class="w-full"
+                />
+              </div>
+            </div>
+            <p class="text-xs text-gray-500">
+              {{ totalAddServings }} portioner totalt
+            </p>
+          </div>
+
+          <!-- Plan leftovers in the same step -->
+          <div
+            v-if="addForm.leftoverPortions > 0"
+            class="space-y-3 rounded-xl border border-amber-400/25 bg-amber-400/10 p-3"
+          >
+            <USwitch
+              v-model="addForm.planLeftovers"
+              label="Planera in resterna i veckan"
             />
+            <div
+              v-if="addForm.planLeftovers"
+              class="grid grid-cols-2 gap-3"
+            >
+              <div>
+                <label class="mb-1 block text-sm font-medium text-gray-700">Dag</label>
+                <USelect
+                  v-model="addForm.leftoverDay"
+                  :items="daySelectOptions"
+                  class="w-full"
+                />
+              </div>
+              <div>
+                <label class="mb-1 block text-sm font-medium text-gray-700">Måltid</label>
+                <USelect
+                  v-model="addForm.leftoverMeal"
+                  :items="mealSelectOptions"
+                  class="w-full"
+                />
+              </div>
+            </div>
+            <p
+              v-if="addForm.planLeftovers"
+              class="text-xs text-amber-200/70"
+            >
+              {{ addForm.leftoverPortions }} portioner rester planeras in direkt.
+            </p>
           </div>
 
           <!-- Person (optional) -->
@@ -1211,6 +1347,7 @@ function selectRecipeForAdd(recipe: Recipe) {
           </UButton>
           <UButton
             color="primary"
+            :disabled="!canConfirmAdd"
             @click="confirmAdd"
           >
             {{ selectedLeftoverForAdd ? 'Lägg till rester' : 'Lägg till' }}

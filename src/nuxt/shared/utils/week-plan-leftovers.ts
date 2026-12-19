@@ -67,6 +67,17 @@ export function getAvailableLeftoverPools<T extends LeftoverRecipeLike>(recipes:
   return getLeftoverPools(recipes).filter(pool => pool.remaining > 0)
 }
 
+/** Standardmål för rester: dagen efter, och lunch efter middag (annars middag). */
+export function getDefaultLeftoverTarget(
+  sourceDayOfWeek?: number | null,
+  sourceMealType?: string | null
+): { dayOfWeek: number, mealType: 'lunch' | 'dinner' } {
+  const baseDay = Math.max(0, sourceDayOfWeek ?? 0)
+  const dayOfWeek = Math.min(6, baseDay + 1)
+  const mealType = sourceMealType === 'dinner' ? 'lunch' : 'dinner'
+  return { dayOfWeek, mealType }
+}
+
 function compareLeftoverPools<T extends LeftoverRecipeLike>(a: LeftoverPool<T>, b: LeftoverPool<T>): number {
   const dayA = a.source.dayOfWeek ?? 99
   const dayB = b.source.dayOfWeek ?? 99
