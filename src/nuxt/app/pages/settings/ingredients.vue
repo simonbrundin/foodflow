@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import type { IngredientType } from '~/types'
+import type { IngredientType, Unit } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
+import { INGREDIENT_CATEGORIES } from '#shared/utils/ingredient-categories'
 
 const { data: ingredients, refresh: refreshIngredients } = await useFetch<IngredientType[]>('/api/ingredient-types')
+const { data: units } = await useFetch<Unit[]>('/api/units', { default: () => [] })
+
+const categoryOptions = INGREDIENT_CATEGORIES.map(category => ({ label: category, value: category }))
+const unitOptions = computed(() => (units.value || []).map(unit => ({
+  label: `${unit.name} (${unit.shortName})`,
+  value: unit.id
+})))
 
 const search = ref('')
 const showRenameModal = ref(false)
@@ -11,6 +19,13 @@ const editName = ref('')
 const isSaving = ref(false)
 const modalError = ref('')
 const actionMessage = ref('')
+const actionError = ref('')
+
+const showCreateModal = ref(false)
+const newIngredient = ref({ name: '', category: 'övrigt', defaultUnitId: 'st' })
+const createError = ref('')
+const isCreating = ref(false)
+const deletingId = ref<string | null>(null)
 
 const filteredIngredients = computed(() => {
   const query = search.value.trim().toLowerCase()
@@ -22,8 +37,73 @@ const filteredIngredients = computed(() => {
   )
 })
 
+function openCreate() {
+  actionMessage.value = ''
+  actionError.value = ''
+  createError.value = ''
+  newIngredient.value = { name: '', category: 'övrigt', defaultUnitId: 'st' }
+  showCreateModal.value = true
+}
+
+function closeCreate() {
+  showCreateModal.value = false
+  createError.value = ''
+}
+
+async function createIngredient() {
+  const name = newIngredient.value.name.trim()
+  if (!name) {
+    createError.value = 'Ange ett namn'
+    return
+  }
+  if (!newIngredient.value.category) {
+    createError.value = 'Välj en kategori'
+    return
+  }
+
+  isCreating.value = true
+  createError.value = ''
+  actionMessage.value = ''
+  actionError.value = ''
+  try {
+    const created = await $fetch<IngredientType>('/api/ingredient-types', {
+      method: 'POST',
+      body: {
+        name,
+        category: newIngredient.value.category,
+        defaultUnitId: newIngredient.value.defaultUnitId || undefined
+      }
+    })
+    await refreshIngredients()
+    closeCreate()
+    actionMessage.value = `Ingrediensen ${created.name} tillagd`
+  } catch (caughtError: unknown) {
+    createError.value = getErrorMessage(caughtError, 'Kunde inte lägga till ingrediensen')
+  } finally {
+    isCreating.value = false
+  }
+}
+
+async function removeIngredient(ingredient: IngredientType) {
+  if (typeof window !== 'undefined' && !window.confirm(`Ta bort ingrediensen ${ingredient.name}?`)) return
+
+  deletingId.value = ingredient.id
+  actionMessage.value = ''
+  actionError.value = ''
+  try {
+    await $fetch(`/api/ingredient-types/${ingredient.id}`, { method: 'DELETE' })
+    await refreshIngredients()
+    actionMessage.value = `Ingrediensen ${ingredient.name} borttagen`
+  } catch (caughtError: unknown) {
+    actionError.value = getErrorMessage(caughtError, 'Kunde inte ta bort ingrediensen')
+  } finally {
+    deletingId.value = null
+  }
+}
+
 function openRename(ingredient: IngredientType) {
   actionMessage.value = ''
+  actionError.value = ''
   editingIngredient.value = ingredient
   editName.value = ingredient.name
   modalError.value = ''
@@ -71,18 +151,33 @@ async function saveRename() {
 
 <template>
   <div class="page-shell space-y-7">
-    <div>
-      <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-600">
-        Anpassa Foodflow
-      </p>
-      <h1 class="mt-1 text-3xl font-extrabold tracking-tight text-gray-950">
-        Ingredienser
-      </h1>
-      <p class="mt-1 text-sm text-gray-500">
-        Byt namn på ingredienser. Ändringen slår igenom på recept, mappningar och inköpslistor.
-      </p>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-600">
+          Anpassa Foodflow
+        </p>
+        <h1 class="mt-1 text-3xl font-extrabold tracking-tight text-gray-950">
+          Ingredienser
+        </h1>
+        <p class="mt-1 text-sm text-gray-500">
+          Lägg till, byt namn på eller ta bort ingredienser. Ändringar slår igenom på recept, mappningar och inköpslistor.
+        </p>
+      </div>
+      <UButton
+        color="primary"
+        icon="i-lucide-plus"
+        @click="openCreate"
+      >
+        Lägg till ingrediens
+      </UButton>
     </div>
 
+    <UAlert
+      v-if="actionError"
+      color="error"
+      variant="soft"
+      :description="actionError"
+    />
     <UAlert
       v-if="actionMessage"
       color="success"
@@ -139,14 +234,26 @@ async function saveRename() {
               {{ ingredient.category }}
             </p>
           </div>
-          <UButton
-            size="xs"
-            variant="outline"
-            icon="i-lucide-pencil"
-            @click="openRename(ingredient)"
-          >
-            Byt namn
-          </UButton>
+          <div class="flex items-center gap-2">
+            <UButton
+              size="xs"
+              variant="outline"
+              icon="i-lucide-pencil"
+              @click="openRename(ingredient)"
+            >
+              Byt namn
+            </UButton>
+            <UButton
+              size="xs"
+              variant="ghost"
+              color="error"
+              icon="i-lucide-trash-2"
+              :loading="deletingId === ingredient.id"
+              :disabled="deletingId !== null && deletingId !== ingredient.id"
+              :aria-label="`Ta bort ${ingredient.name}`"
+              @click="removeIngredient(ingredient)"
+            />
+          </div>
         </div>
       </div>
     </UCard>
@@ -192,6 +299,69 @@ async function saveRename() {
             @click="saveRename"
           >
             Spara namn
+          </UButton>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal
+      v-model:open="showCreateModal"
+      title="Lägg till ingrediens"
+      size="md"
+    >
+      <template #body>
+        <div class="space-y-4">
+          <div>
+            <label class="mb-1 block text-sm font-medium text-gray-700">Namn</label>
+            <UInput
+              v-model="newIngredient.name"
+              placeholder="t.ex. Körsbärstomat"
+              class="w-full"
+              autofocus
+            />
+          </div>
+          <div>
+            <label class="mb-1 block text-sm font-medium text-gray-700">Kategori</label>
+            <USelect
+              v-model="newIngredient.category"
+              :items="categoryOptions"
+              placeholder="Välj kategori"
+              class="w-full"
+            />
+          </div>
+          <div>
+            <label class="mb-1 block text-sm font-medium text-gray-700">Standardenhet</label>
+            <USelect
+              v-model="newIngredient.defaultUnitId"
+              :items="unitOptions"
+              placeholder="Välj enhet"
+              class="w-full"
+            />
+          </div>
+          <p
+            v-if="createError"
+            class="text-sm text-red-600"
+          >
+            {{ createError }}
+          </p>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <UButton
+            variant="ghost"
+            :disabled="isCreating"
+            @click="closeCreate"
+          >
+            Avbryt
+          </UButton>
+          <UButton
+            color="primary"
+            :loading="isCreating"
+            :disabled="!newIngredient.name.trim()"
+            @click="createIngredient"
+          >
+            Skapa
           </UButton>
         </div>
       </template>

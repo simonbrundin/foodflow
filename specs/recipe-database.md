@@ -127,8 +127,10 @@ DELETE /api/recipes/:id                # Ta bort recept
 POST   /api/recipes/:id/duplicate       # Duplicera recept
 
 GET    /api/ingredient-types           # Alla ingredienstyper
+POST   /api/ingredient-types           # Skapa ingredienstyp
 POST   /api/ingredient-types/search    # Sök ingredienstyper
 PUT    /api/ingredient-types/:id       # Byt namn på ingredienstyp
+DELETE /api/ingredient-types/:id       # Ta bort ingredienstyp
 ```
 
 ## UI Komponenter
@@ -152,3 +154,4 @@ PUT    /api/ingredient-types/:id       # Byt namn på ingredienstyp
 
 - 2026-12-17: Duplicering tillagd (`POST /api/recipes/:id/duplicate` + Duplicera-knapp i receptvyn).
 - 2026-12-17: Namnbyte av ingrediens (`PUT /api/ingredient-types/:id` + sida under Inställningar → Ingredienser). Recept visar alltid aktuellt namn från `ingredient_types` (sparade namn i recept-jsonb uppdateras vid läsning).
+- 2026-12-19: Lägg till och ta bort ingredienser på Inställningar → Ingredienser (`POST /api/ingredient-types` med namn, kategori och standardenhet; `DELETE /api/ingredient-types/:id`). Borttagning blockeras med 409 om ingrediensen används i recept, produktmappningar eller varukorgsrader; konverteringar kaskadraderas.
