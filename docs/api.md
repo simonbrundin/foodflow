@@ -57,6 +57,7 @@ Nitro-servern. Externt nås de via `https://foodflow.simonbrundin.com/api`
 |---|---|---|
 | `GET` | `/api/week-plan/current` | Hämta (eller skapa) planen för aktuell ISO-vecka. |
 | `GET` | `/api/week-plan/week/:year/:week` | Hämta/skapa plan för angiven ISO-vecka; 400 vid ogiltig vecka. |
+| `GET` | `/api/week-plan/planned-ingredients` | Unika ingrediens-id:n (ingredientTypeId) som finns i recept planerade i veckoplaner. |
 | `GET` | `/api/week-plan/:id` | Hämta en specifik plan. |
 | `POST` | `/api/week-plan` | Skapa veckoplan (409 vid dubblett av år+vecka). |
 | `PUT` | `/api/week-plan/:id` | Uppdatera plan (t.ex. namn). |

@@ -4,6 +4,7 @@ import { getErrorMessage } from '~/utils/errors'
 import { resolveDefaultStoreId } from '#shared/utils/default-store'
 
 const search = ref('')
+const plannedOnly = ref(false)
 const showMapper = ref(false)
 const selectedIngredient = ref<IngredientType | null>(null)
 const lastUsedStoreId = ref<string | null>(null)
@@ -20,6 +21,18 @@ const { data: mappings, refresh: refreshMappings } = await useFetch<ProductMappi
 const { data: ingredients } = await useFetch<IngredientType[]>('/api/ingredient-types')
 const { data: stores } = await useFetch<Store[]>('/api/stores')
 const { data: settings } = await useFetch<Record<string, { value: string, masked: boolean }>>('/api/settings')
+const { data: plannedIngredients } = await useFetch<{ ingredientTypeIds: string[] }>('/api/week-plan/planned-ingredients')
+
+// Ingredienser som finns i recept planerade under /week-plan
+const plannedIngredientIds = computed(() =>
+  new Set(plannedIngredients.value?.ingredientTypeIds ?? [])
+)
+
+function isPlannedIngredient(ingredientTypeId: string | undefined): boolean {
+  if (!plannedOnly.value) return true
+  if (!ingredientTypeId) return false
+  return plannedIngredientIds.value.has(ingredientTypeId)
+}
 
 // Standardbutik från inställningarna (annars första butiken)
 const defaultStoreId = computed(() =>
@@ -44,14 +57,16 @@ const mappedIngredientIds = computed(() => {
 const unmappedIngredients = computed(() => {
   return (ingredients.value || [])
     .filter(ing => !mappedIngredientIds.value.has(ing.id))
+    .filter(ing => isPlannedIngredient(ing.id))
     .sort((a, b) => a.name.localeCompare(b.name, 'sv'))
 })
 
-// Filter mapped ingredients for search
+// Filter mapped ingredients for search (och bara planerade recept när filtret är på)
 const filteredMappings = computed(() => {
-  if (!search.value) return mappings.value || []
+  const list = (mappings.value || []).filter(m => isPlannedIngredient(m.ingredientTypeId))
+  if (!search.value) return list
   const query = search.value.toLowerCase()
-  return (mappings.value || []).filter(m =>
+  return list.filter(m =>
     m.ingredientTypeName?.toLowerCase().includes(query)
     || m.storeProductName?.toLowerCase().includes(query)
     || m.storeName?.toLowerCase().includes(query)
@@ -81,7 +96,7 @@ const sortedIngredients = computed(() => {
 
 const filteredIngredients = computed(() => {
   const query = ingredientSearch.value.trim().toLowerCase()
-  const list = sortedIngredients.value
+  const list = sortedIngredients.value.filter(ing => isPlannedIngredient(ing.id))
   if (!query) return list
   return list.filter(ing =>
     ing.name.toLowerCase().includes(query)
@@ -123,7 +138,11 @@ function findNextUnmappedIngredient(currentId: string, storeId: string): Ingredi
   )
   const current = ingredients.value?.find(ingredient => ingredient.id === currentId)
   const candidates = [...(ingredients.value || [])]
-    .filter(ingredient => !mapped.has(ingredient.id) && ingredient.id !== currentId)
+    .filter(ingredient =>
+      !mapped.has(ingredient.id)
+      && ingredient.id !== currentId
+      && isPlannedIngredient(ingredient.id)
+    )
     .sort((a, b) => a.name.localeCompare(b.name, 'sv'))
 
   if (candidates.length === 0) return undefined
@@ -140,9 +159,10 @@ function advanceToNextUnmapped(ingredientId: string, storeId: string) {
   }
   closeMapper()
   const storeName = (stores.value || []).find(store => store.id === storeId)?.name
+  const plannedSuffix = plannedOnly.value ? ' (planerade recept)' : ''
   actionMessage.value = storeName
-    ? `Inga fler omappade ingredienser i ${storeName}.`
-    : 'Inga fler omappade ingredienser.'
+    ? `Inga fler omappade ingredienser i ${storeName}${plannedSuffix}.`
+    : `Inga fler omappade ingredienser${plannedSuffix}.`
 }
 
 async function handleMappingSaved(mapping: ProductMapping) {
@@ -347,12 +367,28 @@ async function handleImportFile(event: Event) {
 
     <!-- Search & Add -->
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <UInput
-        v-model="search"
-        placeholder="Sök ingrediens eller produkt..."
-        icon="i-lucide-search"
-        class="w-full sm:w-80"
-      />
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+        <UInput
+          v-model="search"
+          placeholder="Sök ingrediens eller produkt..."
+          icon="i-lucide-search"
+          class="w-full sm:w-80"
+        />
+        <div class="flex items-center gap-2">
+          <USwitch
+            v-model="plannedOnly"
+            label="Bara ingredienser i planerade recept"
+          />
+          <UBadge
+            v-if="plannedOnly"
+            variant="subtle"
+            color="emerald"
+            size="sm"
+          >
+            {{ plannedIngredientIds.size }}
+          </UBadge>
+        </div>
+      </div>
 
       <div class="flex flex-wrap items-center gap-2">
         <input
@@ -450,7 +486,9 @@ async function handleImportFile(event: Event) {
           class="mx-auto h-12 w-12 text-gray-300"
         />
         <p class="mt-2 text-gray-500">
-          Inga mappningar ännu
+          {{ plannedOnly && (mappings?.length || 0) > 0
+            ? 'Inga mappningar för ingredienser i planerade recept'
+            : 'Inga mappningar ännu' }}
         </p>
         <UButton
           variant="outline"
@@ -574,7 +612,9 @@ async function handleImportFile(event: Event) {
             v-if="filteredIngredients.length === 0"
             class="py-4 text-center text-sm text-gray-500"
           >
-            Inga ingredienser hittades.
+            {{ plannedOnly
+              ? 'Inga ingredienser i planerade recept hittades.'
+              : 'Inga ingredienser hittades.' }}
           </p>
           <button
             v-for="ing in filteredIngredients"
