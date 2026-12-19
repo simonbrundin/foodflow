@@ -1,6 +1,7 @@
 import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { queryOne } from '~/server/utils/db'
-import { listProductMappings } from '~/server/utils/product-mappings'
+import { getOptionalSessionUser } from '~/server/utils/authz'
+import { listMappingsForUser } from '~/server/utils/product-mappings'
 
 export default defineEventHandler(async (event) => {
   const storeId = getRouterParam(event, 'storeId')
@@ -19,9 +20,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  return listProductMappings({
-    where: 'WHERE pm.store_id = $1',
-    params: [storeId],
-    orderBy: 'it.name, pm.is_default DESC, pm.priority DESC'
-  })
+  const user = await getOptionalSessionUser(event)
+  return listMappingsForUser(user?.id ?? null, { storeId })
 })

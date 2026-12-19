@@ -2,6 +2,7 @@
 import type { ProductMapping, IngredientType, Store } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
 import { resolveDefaultStoreId } from '#shared/utils/default-store'
+import { computeSharedMappingCoverage } from '#shared/utils/mapping-coverage'
 
 const search = ref('')
 const plannedOnly = ref(false)
@@ -22,6 +23,8 @@ const { data: ingredients } = await useFetch<IngredientType[]>('/api/ingredient-
 const { data: stores } = await useFetch<Store[]>('/api/stores')
 const { data: settings } = await useFetch<Record<string, { value: string, masked: boolean }>>('/api/settings')
 const { data: plannedIngredients } = await useFetch<{ ingredientTypeIds: string[] }>('/api/week-plan/planned-ingredients')
+const { data: me } = await useFetch<{ user: { id: string, email: string } | null, isAdmin: boolean }>('/api/auth/me')
+const isAdmin = computed(() => me.value?.isAdmin === true)
 
 // Ingredienser som finns i recept planerade under /week-plan
 const plannedIngredientIds = computed(() =>
@@ -42,6 +45,15 @@ const defaultStoreName = computed(() =>
   (stores.value || []).find(store => store.id === defaultStoreId.value)?.name
 )
 const mapperStoreId = computed(() => lastUsedStoreId.value || defaultStoreId.value)
+
+// Täckning: hur många ingredienser som har en delad standardmappning per butik
+const sharedCoverage = computed(() =>
+  computeSharedMappingCoverage(stores.value || [], ingredients.value || [], mappings.value || [])
+)
+
+function canEditMapping(mapping: ProductMapping): boolean {
+  return mapping.scope === 'personal' || isAdmin.value
+}
 
 // Ingredienser som saknar mappning i standardbutiken
 const mappedIngredientIds = computed(() => {
@@ -167,7 +179,8 @@ function advanceToNextUnmapped(ingredientId: string, storeId: string) {
 
 async function handleMappingSaved(mapping: ProductMapping) {
   actionError.value = ''
-  actionMessage.value = `Mappade ${mapping.ingredientTypeName || 'ingrediensen'} → ${mapping.storeProductName || 'produkten'}`
+  const suffix = mapping.scope === 'personal' ? ' (personlig)' : ''
+  actionMessage.value = `Mappade ${mapping.ingredientTypeName || 'ingrediensen'} → ${mapping.storeProductName || 'produkten'}${suffix}`
   lastUsedStoreId.value = mapping.storeId
   await refreshMappings()
   advanceToNextUnmapped(mapping.ingredientTypeId, mapping.storeId)
@@ -183,11 +196,13 @@ function handleSkip(storeId?: string) {
 async function deleteMapping(id: string) {
   if (!confirm('Ta bort denna mappning?')) return
 
+  actionError.value = ''
+  actionMessage.value = ''
   try {
     await $fetch(`/api/mappings/${id}`, { method: 'DELETE' })
     await refreshMappings()
-  } catch (error) {
-    console.error('Failed to delete mapping:', error)
+  } catch (caughtError: unknown) {
+    actionError.value = getErrorMessage(caughtError, 'Kunde inte ta bort mappningen')
   }
 }
 
@@ -284,8 +299,8 @@ async function handleImportFile(event: Event) {
           </h4>
           <p class="mt-1 text-sm text-blue-700">
             När du skapar en inköpslista matchas ingredienser automatiskt mot produkter
-            i den valda butiken. Mappa ingredienser till produkter för att slippa välja
-            manuellt varje gång.
+            i den valda butiken. Delade mappningar är gemensamma för alla användare och
+            ändras bara av admin. Du kan lägga till personliga mappningar som bara gäller dig.
           </p>
         </div>
       </div>
@@ -351,6 +366,78 @@ async function handleImportFile(event: Event) {
       </UCard>
     </div>
 
+    <!-- Shared coverage -->
+    <UCard
+      v-if="sharedCoverage.length > 0"
+      class="border-emerald-200 bg-emerald-50"
+    >
+      <div class="flex gap-4">
+        <UIcon
+          name="i-lucide-list-checks"
+          class="h-6 w-6 flex-shrink-0 text-emerald-600"
+        />
+        <div class="flex-1">
+          <h4 class="font-medium text-emerald-900">
+            Täckning: delade standardmappningar
+          </h4>
+          <p class="mt-1 text-sm text-emerald-700">
+            Varje ingrediens ska ha en delad standardmappning i varje butik.
+            {{ isAdmin ? 'Du är admin och kan ändra delade mappningar.' : 'Delade mappningar hanteras av admin – du kan lägga till personliga mappningar som bara gäller dig.' }}
+          </p>
+          <div class="mt-3 grid gap-3 sm:grid-cols-3">
+            <div
+              v-for="coverage in sharedCoverage"
+              :key="coverage.storeId"
+              class="rounded-lg bg-white/80 p-3"
+            >
+              <div class="flex items-center justify-between text-sm">
+                <span class="font-medium text-gray-900">{{ coverage.storeName }}</span>
+                <span class="text-gray-600">{{ coverage.mappedCount }}/{{ coverage.totalIngredients }}</span>
+              </div>
+              <div class="mt-1 h-1.5 w-full overflow-hidden rounded bg-gray-200">
+                <div
+                  class="h-full bg-emerald-500"
+                  :style="{ width: `${coverage.totalIngredients ? Math.round((coverage.mappedCount / coverage.totalIngredients) * 100) : 0}%` }"
+                />
+              </div>
+              <p
+                v-if="coverage.missingCount === 0"
+                class="mt-1 text-xs text-emerald-700"
+              >
+                Alla ingredienser mappade
+              </p>
+              <div v-else class="mt-1">
+                <p class="text-xs text-amber-700">
+                  {{ coverage.missingCount }} saknar mappning
+                </p>
+                <div
+                  v-if="isAdmin"
+                  class="mt-2 flex flex-wrap gap-1"
+                >
+                  <UButton
+                    v-for="missingId in coverage.missingIngredientIds.slice(0, 3)"
+                    :key="missingId"
+                    size="xs"
+                    variant="outline"
+                    @click="openMapper(findIngredientById(missingId), coverage.storeId)"
+                  >
+                    {{ findIngredientById(missingId)?.name }}
+                  </UButton>
+                  <UBadge
+                    v-if="coverage.missingCount > 3"
+                    color="amber"
+                    size="sm"
+                  >
+                    +{{ coverage.missingCount - 3 }}
+                  </UBadge>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </UCard>
+
     <!-- Messages -->
     <UAlert
       v-if="actionError"
@@ -399,6 +486,7 @@ async function handleImportFile(event: Event) {
           @change="handleImportFile"
         >
         <UButton
+          v-if="isAdmin"
           variant="outline"
           :loading="isImporting"
           @click="openImportFile"
@@ -560,6 +648,13 @@ async function handleImportFile(event: Event) {
 
               <div class="flex items-center gap-2">
                 <UBadge
+                  :color="mapping.scope === 'personal' ? 'amber' : 'blue'"
+                  variant="subtle"
+                  size="sm"
+                >
+                  {{ mapping.scope === 'personal' ? 'Min mappning' : 'Delad' }}
+                </UBadge>
+                <UBadge
                   v-if="mapping.isDefault"
                   variant="subtle"
                   color="emerald"
@@ -567,25 +662,27 @@ async function handleImportFile(event: Event) {
                 >
                   Standard
                 </UBadge>
-                <UButton
-                  v-else
-                  variant="ghost"
-                  size="xs"
-                  @click="setDefaultMapping(mapping.id)"
-                >
-                  Gör standard
-                </UButton>
-                <UButton
-                  variant="ghost"
-                  size="xs"
-                  color="error"
-                  @click="deleteMapping(mapping.id)"
-                >
-                  <UIcon
-                    name="i-lucide-trash-2"
-                    class="h-4 w-4"
-                  />
-                </UButton>
+                <template v-if="canEditMapping(mapping)">
+                  <UButton
+                    v-if="!mapping.isDefault"
+                    variant="ghost"
+                    size="xs"
+                    @click="setDefaultMapping(mapping.id)"
+                  >
+                    Gör standard
+                  </UButton>
+                  <UButton
+                    variant="ghost"
+                    size="xs"
+                    color="error"
+                    @click="deleteMapping(mapping.id)"
+                  >
+                    <UIcon
+                      name="i-lucide-trash-2"
+                      class="h-4 w-4"
+                    />
+                  </UButton>
+                </template>
               </div>
             </div>
           </div>
@@ -649,6 +746,7 @@ async function handleImportFile(event: Event) {
             :stores="stores"
             :mappings="mappings || []"
             :default-store-id="mapperStoreId"
+            :is-admin="isAdmin"
             @saved="handleMappingSaved"
             @close="closeMapper"
             @skip="handleSkip"

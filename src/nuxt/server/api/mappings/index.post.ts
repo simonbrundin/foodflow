@@ -1,6 +1,8 @@
 import { createError, defineEventHandler, readBody } from 'h3'
 import { execute, query, queryOne } from '~/server/utils/db'
-import { fetchProductMappingById } from '~/server/utils/product-mappings'
+import { fetchProductMappingByIdForUser } from '~/server/utils/product-mappings'
+import { requireAdmin, requireSessionUser } from '~/server/utils/authz'
+import { isUuid } from '#shared/utils/ingredient-names'
 import { randomUUID } from 'crypto'
 
 interface CreateMappingBody {
@@ -10,6 +12,7 @@ interface CreateMappingBody {
   isDefault?: unknown
   priority?: unknown
   notes?: unknown
+  scope?: unknown
 }
 
 export default defineEventHandler(async (event) => {
@@ -24,6 +27,29 @@ export default defineEventHandler(async (event) => {
       statusCode: 400,
       message: 'ingredientTypeId, storeId, and storeProductId are required'
     })
+  }
+  if (!isUuid(ingredientTypeId) || !isUuid(storeId) || !isUuid(storeProductId)) {
+    throw createError({ statusCode: 400, message: 'Invalid id in mapping' })
+  }
+
+  const scope = body?.scope === undefined ? 'shared' : body.scope
+  if (scope !== 'shared' && scope !== 'personal') {
+    throw createError({ statusCode: 400, message: 'scope must be shared or personal' })
+  }
+
+  let userId: string | null = null
+  if (scope === 'shared') {
+    await requireAdmin(event)
+  } else {
+    userId = (await requireSessionUser(event)).id
+  }
+
+  const ingredient = await queryOne<{ id: string }>(
+    'SELECT id FROM ingredient_types WHERE id = $1',
+    [ingredientTypeId]
+  )
+  if (!ingredient) {
+    throw createError({ statusCode: 404, message: 'Ingredient type not found' })
   }
 
   const product = await queryOne<{ id: string, store_id: string }>(
@@ -43,29 +69,53 @@ export default defineEventHandler(async (event) => {
   const notes = typeof body?.notes === 'string' && body.notes.trim() ? body.notes.trim() : null
   const now = new Date().toISOString()
 
-  // Om mappningen blir standard, ta bort standardflaggan från övriga
-  // mappningar för samma ingrediens och butik.
-  if (isDefault) {
-    await execute(`
-      UPDATE product_mappings
-      SET is_default = false, updated_at = $1
-      WHERE ingredient_type_id = $2 AND store_id = $3
-    `, [now, ingredientTypeId, storeId])
+  let mappingId: string | undefined
+
+  if (scope === 'shared') {
+    // Om mappningen blir standard, ta bort standardflaggan från övriga
+    // mappningar för samma ingrediens och butik.
+    if (isDefault) {
+      await execute(`
+        UPDATE product_mappings
+        SET is_default = false, updated_at = $1
+        WHERE ingredient_type_id = $2 AND store_id = $3
+      `, [now, ingredientTypeId, storeId])
+    }
+
+    const rows = await query<{ id: string }>(`
+      INSERT INTO product_mappings (id, ingredient_type_id, store_id, store_product_id, is_default, priority, notes, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+      ON CONFLICT (ingredient_type_id, store_id, store_product_id) DO UPDATE SET
+        is_default = EXCLUDED.is_default,
+        priority = EXCLUDED.priority,
+        notes = COALESCE(EXCLUDED.notes, product_mappings.notes),
+        updated_at = EXCLUDED.updated_at
+      RETURNING id
+    `, [randomUUID(), ingredientTypeId, storeId, storeProductId, isDefault, priority, notes, now])
+    mappingId = rows[0]?.id
+  } else {
+    if (isDefault) {
+      await execute(`
+        UPDATE user_product_mappings
+        SET is_default = false, updated_at = $1
+        WHERE user_id = $2 AND ingredient_type_id = $3 AND store_id = $4
+      `, [now, userId, ingredientTypeId, storeId])
+    }
+
+    const rows = await query<{ id: string }>(`
+      INSERT INTO user_product_mappings (id, user_id, ingredient_type_id, store_id, store_product_id, is_default, priority, notes, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+      ON CONFLICT (user_id, ingredient_type_id, store_id, store_product_id) DO UPDATE SET
+        is_default = EXCLUDED.is_default,
+        priority = EXCLUDED.priority,
+        notes = COALESCE(EXCLUDED.notes, user_product_mappings.notes),
+        updated_at = EXCLUDED.updated_at
+      RETURNING id
+    `, [randomUUID(), userId, ingredientTypeId, storeId, storeProductId, isDefault, priority, notes, now])
+    mappingId = rows[0]?.id
   }
 
-  const rows = await query<{ id: string }>(`
-    INSERT INTO product_mappings (id, ingredient_type_id, store_id, store_product_id, is_default, priority, notes, created_at, updated_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
-    ON CONFLICT (ingredient_type_id, store_id, store_product_id) DO UPDATE SET
-      is_default = EXCLUDED.is_default,
-      priority = EXCLUDED.priority,
-      notes = COALESCE(EXCLUDED.notes, product_mappings.notes),
-      updated_at = EXCLUDED.updated_at
-    RETURNING id
-  `, [randomUUID(), ingredientTypeId, storeId, storeProductId, isDefault, priority, notes, now])
-
-  const id = rows[0]?.id
-  const mapping = id ? await fetchProductMappingById(id) : null
+  const mapping = mappingId ? await fetchProductMappingByIdForUser(mappingId, userId) : null
   if (!mapping) {
     throw createError({ statusCode: 500, message: 'Failed to create mapping' })
   }

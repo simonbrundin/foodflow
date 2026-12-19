@@ -10,6 +10,7 @@ interface Props {
   stores: Store[]
   mappings: ProductMapping[]
   defaultStoreId?: string
+  isAdmin?: boolean
 }
 
 const props = defineProps<Props>()
@@ -29,6 +30,11 @@ const selectedProduct = ref<StoreProduct | null>(null)
 const existingMappings = ref<ProductMapping[]>([])
 const isSaving = ref(false)
 const saveError = ref('')
+const scope = ref<'shared' | 'personal'>(props.isAdmin ? 'shared' : 'personal')
+const scopeOptions = [
+  { label: 'Delad standardmappning (alla användare)', value: 'shared' },
+  { label: 'Min personliga mappning (bara jag)', value: 'personal' }
+]
 const storeOptions = computed(() => props.stores.map(store => ({
   label: store.name,
   value: store.id
@@ -98,7 +104,8 @@ async function saveMapping() {
         ingredientTypeId: props.ingredientType.id,
         storeId: selectedStoreId.value,
         storeProductId: selectedProduct.value.id,
-        isDefault: true
+        isDefault: true,
+        scope: scope.value
       }
     })
     emit('saved', mapping)
@@ -126,6 +133,7 @@ watch(() => props.ingredientType.id, () => {
   searchQuery.value = props.ingredientType.name
   selectedProduct.value = null
   saveError.value = ''
+  scope.value = props.isAdmin ? 'shared' : 'personal'
   searchResults.value = []
   hasSearched.value = false
   existingMappings.value = []
@@ -174,6 +182,21 @@ function clearSearchError() {
         />
       </div>
 
+      <!-- Mapping scope -->
+      <div v-if="isAdmin" class="mb-4">
+        <label class="mb-2 block text-sm font-medium text-gray-700">
+          Typ av mappning
+        </label>
+        <USelect
+          v-model="scope"
+          :items="scopeOptions"
+          class="w-full"
+        />
+      </div>
+      <p v-else class="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        Din mappning sparas som personlig och gäller bara dig. Delade mappningar hanteras av admin.
+      </p>
+
       <!-- Existing mappings -->
       <div
         v-if="existingMappings && existingMappings.length > 0"
@@ -209,13 +232,22 @@ function clearSearchError() {
                 </template>
               </p>
             </div>
-            <UBadge
-              v-if="mapping.isDefault"
-              color="emerald"
-              size="sm"
-            >
-              Standard
-            </UBadge>
+            <div class="flex items-center gap-2">
+              <UBadge
+                :color="mapping.scope === 'personal' ? 'amber' : 'blue'"
+                variant="subtle"
+                size="sm"
+              >
+                {{ mapping.scope === 'personal' ? 'Min mappning' : 'Delad' }}
+              </UBadge>
+              <UBadge
+                v-if="mapping.isDefault"
+                color="emerald"
+                size="sm"
+              >
+                Standard
+              </UBadge>
+            </div>
           </div>
         </div>
       </div>
@@ -357,7 +389,7 @@ function clearSearchError() {
           :disabled="!selectedProduct || isSaving"
           @click="saveMapping"
         >
-          Spara mappning
+          {{ scope === 'personal' ? 'Spara min mappning' : 'Spara delad mappning' }}
         </UButton>
       </div>
     </div>

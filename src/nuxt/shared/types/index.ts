@@ -200,8 +200,11 @@ export interface StoreProduct {
 // Product Mappings
 // --------------------
 
+export type MappingScope = 'shared' | 'personal'
+
 export interface ProductMapping {
   id: string
+  scope: MappingScope
   ingredientTypeId: string
   ingredientTypeName?: string
   storeId: string

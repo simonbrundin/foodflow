@@ -1,6 +1,9 @@
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { execute, queryOne } from '~/server/utils/db'
-import { fetchProductMappingById } from '~/server/utils/product-mappings'
+import {
+  fetchProductMappingByIdForUser,
+  resolveMappingForMutation
+} from '~/server/utils/product-mappings'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
@@ -11,16 +14,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const existing = await queryOne<{ id: string, ingredient_type_id: string, store_id: string }>(
-    'SELECT id, ingredient_type_id, store_id FROM product_mappings WHERE id = $1',
-    [id]
-  )
-  if (!existing) {
-    throw createError({
-      statusCode: 404,
-      message: 'Mapping not found'
-    })
-  }
+  const target = await resolveMappingForMutation(event, id)
 
   const body = await readBody<Record<string, unknown>>(event)
   let storeProductId: string | null = null
@@ -42,7 +36,7 @@ export default defineEventHandler(async (event) => {
     if (!product) {
       throw createError({ statusCode: 404, message: 'Store product not found' })
     }
-    if (product.store_id !== existing.store_id) {
+    if (product.store_id !== target.storeId) {
       throw createError({ statusCode: 400, message: 'storeProductId belongs to another store' })
     }
 
@@ -76,24 +70,44 @@ export default defineEventHandler(async (event) => {
   }
 
   if (isDefault === true) {
-    await execute(`
-      UPDATE product_mappings
-      SET is_default = false, updated_at = NOW()
-      WHERE ingredient_type_id = $1 AND store_id = $2 AND id != $3
-    `, [existing.ingredient_type_id, existing.store_id, id])
+    if (target.scope === 'shared') {
+      await execute(`
+        UPDATE product_mappings
+        SET is_default = false, updated_at = NOW()
+        WHERE ingredient_type_id = $1 AND store_id = $2 AND id != $3
+      `, [target.ingredientTypeId, target.storeId, id])
+    } else {
+      await execute(`
+        UPDATE user_product_mappings
+        SET is_default = false, updated_at = NOW()
+        WHERE user_id = $1 AND ingredient_type_id = $2 AND store_id = $3 AND id != $4
+      `, [target.userId, target.ingredientTypeId, target.storeId, id])
+    }
   }
 
-  await execute(`
-    UPDATE product_mappings
-    SET store_product_id = COALESCE($1::uuid, store_product_id),
-        is_default = COALESCE($2::boolean, is_default),
-        priority = COALESCE($3::integer, priority),
-        notes = CASE WHEN $4::boolean THEN $5 ELSE notes END,
-        updated_at = NOW()
-    WHERE id = $6::uuid
-  `, [storeProductId, isDefault, priority, hasNotes, notesValue, id])
+  if (target.scope === 'shared') {
+    await execute(`
+      UPDATE product_mappings
+      SET store_product_id = COALESCE($1::uuid, store_product_id),
+          is_default = COALESCE($2::boolean, is_default),
+          priority = COALESCE($3::integer, priority),
+          notes = CASE WHEN $4::boolean THEN $5 ELSE notes END,
+          updated_at = NOW()
+      WHERE id = $6::uuid
+    `, [storeProductId, isDefault, priority, hasNotes, notesValue, id])
+  } else {
+    await execute(`
+      UPDATE user_product_mappings
+      SET store_product_id = COALESCE($1::uuid, store_product_id),
+          is_default = COALESCE($2::boolean, is_default),
+          priority = COALESCE($3::integer, priority),
+          notes = CASE WHEN $4::boolean THEN $5 ELSE notes END,
+          updated_at = NOW()
+      WHERE id = $6::uuid
+    `, [storeProductId, isDefault, priority, hasNotes, notesValue, id])
+  }
 
-  const mapping = await fetchProductMappingById(id)
+  const mapping = await fetchProductMappingByIdForUser(id, target.userId ?? null)
   if (!mapping) {
     throw createError({
       statusCode: 404,

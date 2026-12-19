@@ -1,6 +1,7 @@
 import { queryOne, execute } from '~/server/utils/db'
 import { calculateCartItemPricing } from '#shared/utils/pricing'
 import { recalculateCartTotal } from '~/server/utils/cart-helpers'
+import { requireSessionUser } from '~/server/utils/authz'
 import { randomUUID } from 'crypto'
 
 interface CartItemRequest {
@@ -67,6 +68,7 @@ export default defineEventHandler(async (event) => {
     [ingredientTypeId]
   )
 
+  const user = await requireSessionUser(event)
   const id = randomUUID()
   const now = new Date().toISOString()
 
@@ -80,22 +82,21 @@ export default defineEventHandler(async (event) => {
   // Update cart total
   await recalculateCartTotal(cartId)
 
-  // Spara valet som default-mappning för framtida varukorgar. En
-  // (ingrediens, butik, produkt) får bara finnas en gång - annars växte
-  // product_mappings för varje varukorg som sparades.
+  // Spara valet som personlig default-mappning för användarens framtida
+  // varukorgar. Delade mappningar ändras bara av admin via inställningarna.
   await execute(`
-    UPDATE product_mappings
+    UPDATE user_product_mappings
     SET is_default = false, updated_at = $1
-    WHERE ingredient_type_id = $2 AND store_id = $3
-  `, [now, ingredientTypeId, storeId])
+    WHERE user_id = $2 AND ingredient_type_id = $3 AND store_id = $4
+  `, [now, user.id, ingredientTypeId, storeId])
 
   await execute(`
-    INSERT INTO product_mappings (id, ingredient_type_id, store_id, store_product_id, is_default, priority, created_at, updated_at)
-    VALUES ($1, $2, $3, $4, true, 0, $5, $5)
-    ON CONFLICT (ingredient_type_id, store_id, store_product_id) DO UPDATE SET
+    INSERT INTO user_product_mappings (id, user_id, ingredient_type_id, store_id, store_product_id, is_default, priority, created_at, updated_at)
+    VALUES ($1, $2, $3, $4, $5, true, 0, $6, $6)
+    ON CONFLICT (user_id, ingredient_type_id, store_id, store_product_id) DO UPDATE SET
       is_default = true,
       updated_at = EXCLUDED.updated_at
-  `, [randomUUID(), ingredientTypeId, storeId, storeProductId, now])
+  `, [randomUUID(), user.id, ingredientTypeId, storeId, storeProductId, now])
 
   return {
     id,

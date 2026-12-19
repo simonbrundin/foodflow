@@ -2,8 +2,6 @@ import { describe, it, expect } from 'vitest'
 import {
   mapRecipe,
   mapRecipeIngredients,
-  mapStore,
-  mapStoreProduct,
   mapUnit,
   mapIngredientType,
   mapIngredientConversion,
@@ -292,11 +290,25 @@ describe('mapProductMapping', () => {
     const result = mapProductMapping(row)
 
     expect(result.id).toBe('map-1')
+    expect(result.scope).toBe('shared')
     expect(result.ingredientTypeId).toBe('ing-tomat')
     expect(result.storeId).toBe('store-ica')
     expect(result.storeProductId).toBe('prod-tomat-ica')
     expect(result.isDefault).toBe(true)
     expect(result.priority).toBe(1)
     expect(result.notes).toBe('bästa priset')
+  })
+
+  it('markerar personliga mappningar som personal', () => {
+    const result = mapProductMapping({
+      id: 'map-2',
+      scope: 'personal',
+      ingredient_type_id: 'ing-tomat',
+      store_id: 'store-ica',
+      store_product_id: 'prod-tomat-ica',
+      is_default: true,
+      priority: 0
+    })
+    expect(result.scope).toBe('personal')
   })
 })

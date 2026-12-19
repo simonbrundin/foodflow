@@ -2,8 +2,11 @@ import { createError, defineEventHandler, readBody } from 'h3'
 import { randomUUID } from 'crypto'
 import { execute, query } from '~/server/utils/db'
 import { parseBulkMappings } from '#shared/utils/mapping-bulk'
+import { requireAdmin } from '~/server/utils/authz'
 
 export default defineEventHandler(async (event) => {
+  await requireAdmin(event)
+
   const body = await readBody<{ mappings?: unknown }>(event)
   if (!Array.isArray(body?.mappings)) {
     throw createError({

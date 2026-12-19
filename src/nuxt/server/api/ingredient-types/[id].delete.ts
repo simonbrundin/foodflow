@@ -38,6 +38,10 @@ export default defineEventHandler(async (event) => {
     'SELECT COUNT(*)::int AS count FROM product_mappings WHERE ingredient_type_id = $1',
     id
   )
+  const personalMappingCount = await countRows(
+    'SELECT COUNT(*)::int AS count FROM user_product_mappings WHERE ingredient_type_id = $1',
+    id
+  )
   const cartItemCount = await countRows(
     'SELECT COUNT(*)::int AS count FROM shopping_cart_items WHERE ingredient_type_id = $1',
     id
@@ -47,8 +51,8 @@ export default defineEventHandler(async (event) => {
   if (recipeCount > 0) {
     usage.push(`${recipeCount} recept`)
   }
-  if (mappingCount > 0) {
-    usage.push(`${mappingCount} produktmappningar`)
+  if (mappingCount + personalMappingCount > 0) {
+    usage.push(`${mappingCount + personalMappingCount} produktmappningar`)
   }
   if (cartItemCount > 0) {
     usage.push(`${cartItemCount} varukorgsrader`)

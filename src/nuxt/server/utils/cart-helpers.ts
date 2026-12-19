@@ -87,12 +87,14 @@ interface ProductMappingRow {
 }
 
 /**
- * Get all product mappings for a store
+ * Get effective product mappings for a store. Personliga mappningar för
+ * användaren går före delade mappningar för samma ingrediens.
  */
 export async function getStoreMappings(
-  storeId: string
+  storeId: string,
+  userId: string | null = null
 ): Promise<ProductMappingRow[]> {
-  return query<ProductMappingRow>(
+  const shared = await query<ProductMappingRow>(
     `SELECT pm.ingredient_type_id, it.name as ingredient_type_name, pm.store_product_id
      FROM product_mappings pm
      JOIN ingredient_types it ON pm.ingredient_type_id = it.id
@@ -100,6 +102,19 @@ export async function getStoreMappings(
      ORDER BY pm.is_default DESC, pm.priority DESC`,
     [storeId]
   )
+
+  if (!userId) return shared
+
+  const personal = await query<ProductMappingRow>(
+    `SELECT pm.ingredient_type_id, it.name as ingredient_type_name, pm.store_product_id
+     FROM user_product_mappings pm
+     JOIN ingredient_types it ON pm.ingredient_type_id = it.id
+     WHERE pm.store_id = $1 AND pm.user_id = $2
+     ORDER BY pm.is_default DESC, pm.priority DESC`,
+    [storeId, userId]
+  )
+  const overridden = new Set(personal.map(mapping => mapping.ingredient_type_id))
+  return [...personal, ...shared.filter(mapping => !overridden.has(mapping.ingredient_type_id))]
 }
 
 /**

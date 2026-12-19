@@ -219,6 +219,7 @@ export function mapIngredientConversion(row: Record<string, unknown>): Ingredien
 export function mapProductMapping(row: Record<string, unknown>): ProductMapping {
   return {
     id: String(row.id),
+    scope: row.scope === 'personal' ? 'personal' : 'shared',
     ingredientTypeId: String(row.ingredient_type_id),
     ingredientTypeName: row.ingredient_type_name ? String(row.ingredient_type_name) : undefined,
     storeId: String(row.store_id),

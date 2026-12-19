@@ -18,6 +18,7 @@ Koppla en ingredienstyp (t.ex. "mjölk") till en specifik produkt i en specifik 
 ```typescript
 interface ProductMapping {
   id: string
+  scope: 'shared' | 'personal'    // Delad (alla användare) eller personlig överridning
   ingredientTypeId: string          // "mjölk"
   storeId: string                    // "willys-helsingborg"
   storeProductId: string             // "willys-garant-mjolk-1l"
@@ -26,9 +27,12 @@ interface ProductMapping {
   notes?: string                    // "Använd alltid denna variant"
   createdAt: Date
   updatedAt: Date
-  createdBy?: string                // Användar-ID (för delade mappningar)
 }
 ```
+
+Ingredienser är gemensamma för alla användare. Delade mappningar (`product_mappings`) är en gemensam standard per ingrediens och butik — varje ingrediens ska ha en delad standardmappning i varje aktiv butik och täckningen visas på `/settings/mappings`. Endast admin (`NUXT_ADMIN_EMAILS` / `NUXT_ADMIN_USER_IDS`, Zitadel-id/e-post) får skapa, ändra eller ta bort delade mappningar samt bulk-importera.
+
+Enskilda användare kan lägga till personliga mappningar (`user_product_mappings`, `scope: 'personal'`) för en ingrediens och butik. Personliga mappningar är privata för användaren och används före delade mappningar i varukorgsgenerering, prisberäkning och produktval. Tar användaren bort sin personliga mappning faller den tillbaka på den delade standardmappningen.
 
 ### Mappningslogik
 
@@ -121,18 +125,19 @@ function findProductSuggestions(ingredientType, store) {
 ## API Endpoints
 
 ```
-GET    /api/mappings                           # Alla mappningar
-GET    /api/mappings/:ingredientTypeId         # Mappningar för en ingredienstyp
-GET    /api/mappings/store/:storeId             # Mappningar för en butik
+GET    /api/mappings                           # Delade + inloggad användares personliga mappningar
+GET    /api/auth/me                            # Inloggad användare + isAdmin
+GET    /api/mappings/:ingredientTypeId         # Mappningar för en ingredienstyp (delade + egna)
+GET    /api/mappings/store/:storeId             # Mappningar för en butik (delade + egna)
 GET    /api/mappings/suggest/:ingredientTypeId  # Få förslag för mappning (valfri ?storeId=)
 
 The following endpoint supports ?format=json (default) or ?format=csv:
-GET    /api/mappings/export                     # Exportera mappningar
+GET    /api/mappings/export                     # Exportera delade mappningar
 
-POST   /api/mappings                            # Skapa mappning
-POST   /api/mappings/bulk                       # Bulk-importera mappningar (JSON-lista, upsert)
-PUT    /api/mappings/:id                        # Uppdatera mappning (storeProductId/isDefault/priority/notes)
-DELETE /api/mappings/:id                        # Ta bort mappning
+POST   /api/mappings                            # Skapa mappning (scope: 'shared' kräver admin, 'personal' gäller egna)
+POST   /api/mappings/bulk                       # Bulk-importera delade mappningar (kräver admin)
+PUT    /api/mappings/:id                        # Uppdatera mappning (delad kräver admin, personlig kräver ägare)
+DELETE /api/mappings/:id                        # Ta bort mappning (delad kräver admin, personlig kräver ägare)
 ```
 
 ## UI Komponenter
@@ -166,3 +171,7 @@ DELETE /api/mappings/:id                        # Ta bort mappning
   tomträffar och spara-/sökfel. Ingrediensväljaren sorterar omappade först och markerar dem.
   Mappningslistan visar märke/pris/kr per kg; `POST /api/mappings` är idempotent och validerar
   att produkten tillhör butiken.
+- 2026-12-19: Delade mappningar (admin-only ändringar) + personliga mappningar per Zitadel-användare
+  (`user_product_mappings`). Täckningskort visar delade standardmappningar per butik; saknade
+  ingredienser listas för admin. Personliga mappningar används före delade i varukorg och pris.
+  Varukorgens add-item sparar nu personlig defaultmappning i stället för global.

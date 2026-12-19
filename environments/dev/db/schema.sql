@@ -124,6 +124,22 @@ CREATE TABLE IF NOT EXISTS product_mappings (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+-- Personliga mappningar: en inloggad användares egen överridning av
+-- ingrediens -> produkt per butik. Delade mappningar ligger kvar i
+-- product_mappings. Personliga rader används före delade för samma användare.
+CREATE TABLE IF NOT EXISTS user_product_mappings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id TEXT NOT NULL,
+    ingredient_type_id UUID NOT NULL REFERENCES ingredient_types(id),
+    store_id UUID NOT NULL REFERENCES stores(id),
+    store_product_id UUID NOT NULL REFERENCES store_products(id),
+    is_default BOOLEAN NOT NULL DEFAULT false,
+    priority INTEGER NOT NULL DEFAULT 0,
+    notes TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS week_plans (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
@@ -191,9 +207,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_recipes_source_url_unique ON recipes(sourc
 CREATE UNIQUE INDEX IF NOT EXISTS idx_week_plans_year_week_unique ON week_plans(year, week_number);
 CREATE INDEX IF NOT EXISTS idx_product_mappings_ingredient ON product_mappings(ingredient_type_id);
 CREATE INDEX IF NOT EXISTS idx_product_mappings_store ON product_mappings(store_id);
+CREATE INDEX IF NOT EXISTS idx_user_product_mappings_ingredient ON user_product_mappings(ingredient_type_id);
+CREATE INDEX IF NOT EXISTS idx_user_product_mappings_store ON user_product_mappings(store_id);
 CREATE INDEX IF NOT EXISTS idx_store_products_name ON store_products(name);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_store_products_store_name_unit ON store_products(store_id, name, unit);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_product_mappings_unique ON product_mappings(ingredient_type_id, store_id, store_product_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_user_product_mappings_unique ON user_product_mappings(user_id, ingredient_type_id, store_id, store_product_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_product_mappings_one_default ON product_mappings(ingredient_type_id, store_id) WHERE is_default;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_user_product_mappings_one_default ON user_product_mappings(user_id, ingredient_type_id, store_id) WHERE is_default;
 CREATE INDEX IF NOT EXISTS idx_ingredient_conversions_ingredient ON ingredient_conversions(ingredient_type_id);
 CREATE INDEX IF NOT EXISTS idx_week_plan_recipes_position ON week_plan_recipes(week_plan_id, day_of_week, meal_type, position);
 CREATE INDEX IF NOT EXISTS idx_week_plan_recipes_leftover_source ON week_plan_recipes(leftover_source_id);

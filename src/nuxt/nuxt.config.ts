@@ -44,6 +44,9 @@ export default defineNuxtConfig({
     public: {
       appUrl: process.env.APP_URL || ''
     },
+    // E-postadresser / Zitadel-subbar som får ändra delade mappningar.
+    adminEmails: process.env.NUXT_ADMIN_EMAILS || '',
+    adminUserIds: process.env.NUXT_ADMIN_USER_IDS || '',
     oauth: {
       // Zitadel OAuth provider configuration (PKCE - no secret)
       zitadel: {

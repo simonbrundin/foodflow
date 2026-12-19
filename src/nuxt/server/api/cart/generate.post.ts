@@ -1,5 +1,6 @@
 import { query, queryOne } from '~/server/utils/db'
 import { getIngredientTypes, getStoreMappings, getStoreProducts, type MappedStoreProduct } from '~/server/utils/cart-helpers'
+import { getOptionalSessionUser } from '~/server/utils/authz'
 import { calculateIngredientPrice } from '#shared/utils/pricing'
 import {
   aggregateIngredients,
@@ -82,7 +83,7 @@ export default defineEventHandler(async (event): Promise<GeneratedCartResult> =>
     fromDayOfWeek
   )
 
-  const mappings = await getStoreMappings(storeId)
+  const mappings = await getStoreMappings(storeId, (await getOptionalSessionUser(event))?.id ?? null)
   const products = await getStoreProducts(storeId)
   const ingredientTypes = await getIngredientTypes()
 

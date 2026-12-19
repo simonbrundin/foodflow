@@ -57,6 +57,10 @@ spec:
     secretKeyRef:
       name: foodflow-app-secrets
       key: WILLYS_PASSWORD
+  - name: NUXT_ADMIN_EMAILS
+    value: simonbrundin@gmail.com
+  - name: NUXT_ADMIN_USER_IDS
+    value: '346062090475757945'
   env:
   - name: NODE_ENV
     value: production
@@ -110,6 +114,10 @@ spec:
     secretKeyRef:
       name: foodflow-app-secrets
       key: WILLYS_PASSWORD
+  - name: NUXT_ADMIN_EMAILS
+    value: simonbrundin@gmail.com
+  - name: NUXT_ADMIN_USER_IDS
+    value: '346062090475757945'
   database:
     instances: 3
     storage: 2Gi
