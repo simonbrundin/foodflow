@@ -159,6 +159,10 @@ GET    /api/store-chains/:chainId         # En kedja
 
 ## Anteckningar
 
+- 2026-12-22: `parseIcaProducts` sparar nu Handlas `productId` (UUID) i
+  `external_id` före `retailerProductId`, eftersom ICA-varukorgens
+  `apply-quantity` kräver UUID:t. Redan synkade ICA-produkter behöver synkas om.
+  Se [ica-cart](ica-cart.md).
 - 2026-12-16: Butiksintegrationen är komplett: CRUD för butiker (POST/PUT/DELETE /api/stores,
   soft delete via is_active), /api/store-chains, produktsök och manuell synk via
   POST /api/stores/:id/products/sync. Adaptrar i server/utils/store-sync.ts hämtar Willys/Hemköp

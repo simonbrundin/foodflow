@@ -101,6 +101,7 @@ describe('parseIcaProducts', () => {
               price: 21.9,
               unitPrice: { value: 14.6 },
               packSizeDescription: '1,5 l',
+              productId: 'prod-uuid-1',
               retailerProductId: '2052770',
               image: { url: 'https://img.example/3.jpg' },
               inStock: true
@@ -111,7 +112,7 @@ describe('parseIcaProducts', () => {
     }
     const products = parseIcaProducts(payload)
     expect(products[0]).toMatchObject({
-      externalId: '2052770',
+      externalId: 'prod-uuid-1',
       name: 'ICA Mjölk',
       brand: 'ICA',
       price: 21.9,

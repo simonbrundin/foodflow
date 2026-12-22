@@ -22,6 +22,8 @@ inköpslistan kan exporteras som text, Google Keep eller Markdown.
 - 🛒 **Smart inköpslista** – Aggregera veckoplanens ingredienser, konvertera
   enheter (t.ex. dl → g), koppla till butiksprodukter, byta produkt, markera
   köpt och exportera.
+- 🛍️ **Butikskonton** – Koppla ditt ICA- eller Willys-konto och fyll din
+  riktiga butiksvarukorg direkt från inköpslistan.
 - 🏪 **Flera butiker** – Stöd för ICA, Willys, Coop, Hemköp m.fl. med
   produktsök och produktsynk.
 - 🔗 **Produktmappning** – Koppla ingredienser till specifika produkter per

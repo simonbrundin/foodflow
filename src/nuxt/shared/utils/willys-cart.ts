@@ -27,12 +27,12 @@ export interface WillysCartPlan {
 }
 
 /**
- * Räknar ut vad som ska skickas till Willys och vilka varor som ännu inte kan
- * läggas i Willys-varukorgen (saknad produktkod eller omöjlig
+ * Räknar ut vad som ska skickas till butikens varukorg och vilka varor som ännu
+ * inte kan läggas i den (saknad produktkod eller omöjlig
  * förpackningsomvandling). Delas av API:t och varukorgsvyn så att knappen kan
- * inaktiveras innan användaren klickar.
+ * inaktiveras innan användaren klickar. Används för både Willys och ICA.
  */
-export function planWillysCart(items: WillysCartItemInput[]): WillysCartPlan {
+export function planWillysCart(items: WillysCartItemInput[], chainLabel = 'Willys'): WillysCartPlan {
   const desired = new Map<string, number>()
   const plannedNames = new Map<string, string>()
   const issues: WillysCartIssue[] = []
@@ -46,7 +46,7 @@ export function planWillysCart(items: WillysCartItemInput[]): WillysCartPlan {
     if (!item.externalId) {
       issues.push({
         itemId: item.id,
-        message: `${label} saknar Willys-produktkod (mappa produkten igen)`
+        message: `${label} saknar ${chainLabel}-produktkod (mappa produkten igen)`
       })
       continue
     }

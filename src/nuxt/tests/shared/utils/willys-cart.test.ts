@@ -36,6 +36,16 @@ describe('planWillysCart', () => {
     ])
   })
 
+  it('använder butiksetikett i felmeddelanden för ICA', () => {
+    const plan = planWillysCart([
+      { id: 'a', quantity: 500, unit: 'g', isChecked: false, storeProductName: 'Körsbärstomater', productUnit: '500g', externalId: null }
+    ], 'ICA')
+
+    expect(plan.issues).toEqual([
+      { itemId: 'a', message: 'Körsbärstomater saknar ICA-produktkod (mappa produkten igen)' }
+    ])
+  })
+
   it('accepts Willys formats like ca-prefix and multipack', () => {
     const plan = planWillysCart([
       { id: 'a', quantity: 25, unit: 'g', isChecked: false, storeProductName: 'Basilika', productUnit: 'ca192g', externalId: '444' },

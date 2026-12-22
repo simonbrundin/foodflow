@@ -27,7 +27,7 @@ export function isValidStoreChain(chainId: string): chainId is StoreChainId {
 }
 
 /** Butikskedjor som stöder per-användar kontokoppling (inloggning mot butiken). */
-export const ACCOUNT_CONNECTABLE_CHAIN_IDS: StoreChainId[] = ['willys']
+export const ACCOUNT_CONNECTABLE_CHAIN_IDS: StoreChainId[] = ['ica', 'willys']
 
 export function isAccountConnectableChain(chainId: string): chainId is StoreChainId {
   return ACCOUNT_CONNECTABLE_CHAIN_IDS.includes(chainId as StoreChainId)

@@ -24,45 +24,58 @@ const storeUrl = computed(() => {
   return ''
 })
 
-const isWillysStore = computed(() => storeUrl.value === storeUrls.willys)
-const pushToWillysLoading = ref(false)
+const activeChain = computed<'willys' | 'ica' | null>(() => {
+  const name = cart.value?.storeName?.toLowerCase()
+  if (!name) return null
+  if (name.includes('willys')) return 'willys'
+  if (name.includes('ica')) return 'ica'
+  return null
+})
 
-const willysPlan = computed(() => planWillysCart(cart.value?.items ?? []))
-const willysBlockers = computed<string[]>(() => {
-  if (!isWillysStore.value) return []
+const activeChainLabel = computed(() => {
+  if (activeChain.value === 'willys') return 'Willys'
+  if (activeChain.value === 'ica') return 'ICA'
+  return ''
+})
+
+const pushToStoreLoading = ref(false)
+
+const storePlan = computed(() => planWillysCart(cart.value?.items ?? [], activeChainLabel.value || 'butik'))
+const storeBlockers = computed<string[]>(() => {
+  if (!activeChain.value) return []
   const items = cart.value?.items ?? []
   if (items.length === 0) return ['Varukorgen är tom']
-  if (willysPlan.value.issues.length > 0) 
-    return willysPlan.value.issues.map(issue => issue.message)
-  if (willysPlan.value.activeCount === 0)
+  if (storePlan.value.issues.length > 0)
+    return storePlan.value.issues.map(issue => issue.message)
+  if (storePlan.value.activeCount === 0)
     return ['Alla varor är redan markerade som köpta']
   return []
 })
-const willysItemIssues = computed(() => {
+const storeItemIssues = computed(() => {
   const map = new Map<string, string>()
-  for (const issue of willysPlan.value.issues) {
+  for (const issue of storePlan.value.issues) {
     if (issue.itemId) map.set(issue.itemId, issue.message)
   }
   return map
 })
 
-async function pushToWillys() {
-  if (!cart.value) return
+async function pushToStore() {
+  if (!cart.value || !activeChain.value) return
   error.value = null
-  if (willysBlockers.value.length > 0) {
-    error.value = `Kunde inte fylla Willys-varukorgen: ${willysBlockers.value.join('; ')}`
+  if (storeBlockers.value.length > 0) {
+    error.value = `Kunde inte fylla ${activeChainLabel.value}-varukorgen: ${storeBlockers.value.join('; ')}`
     return
   }
-  pushToWillysLoading.value = true
+  pushToStoreLoading.value = true
   try {
-    const result = await $fetch<{ cartUrl: string }>(`/api/cart/${cart.value.id}/willys`, {
+    const result = await $fetch<{ cartUrl: string }>(`/api/cart/${cart.value.id}/${activeChain.value}`, {
       method: 'POST'
     })
     window.location.assign(result.cartUrl)
   } catch (caughtError: unknown) {
-    error.value = getErrorMessage(caughtError, 'Kunde inte lägga i Willys varukorg')
+    error.value = getErrorMessage(caughtError, `Kunde inte lägga i ${activeChainLabel.value} varukorg`)
   } finally {
-    pushToWillysLoading.value = false
+    pushToStoreLoading.value = false
   }
 }
 
@@ -377,10 +390,10 @@ async function selectSwapProduct(product: StoreProduct) {
                   Byt produkt
                 </button>
                 <p
-                  v-if="isWillysStore && !item.isChecked && willysItemIssues.get(item.id)"
+                  v-if="activeChain && !item.isChecked && storeItemIssues.get(item.id)"
                   class="mt-1 text-xs text-red-600"
                 >
-                  {{ willysItemIssues.get(item.id) }}
+                  {{ storeItemIssues.get(item.id) }}
                 </p>
               </div>
 
@@ -462,30 +475,30 @@ async function selectSwapProduct(product: StoreProduct) {
               :description="error"
             />
             <UAlert
-              v-if="isWillysStore && willysBlockers.length > 0"
+              v-if="activeChain && storeBlockers.length > 0"
               color="warning"
               variant="soft"
-              title="Willys-varukorgen är inte redo än"
-              :description="`Åtgärda först: ${willysBlockers.join('; ')}`"
+              :title="`${activeChainLabel}-varukorgen är inte redo än`"
+              :description="`Åtgärda först: ${storeBlockers.join('; ')}`"
             />
           </div>
 
           <template #footer>
             <div class="space-y-2">
               <UButton
-                v-if="isWillysStore"
+                v-if="activeChain"
                 color="primary"
                 class="w-full"
                 block
-                :disabled="willysBlockers.length > 0"
-                :loading="pushToWillysLoading"
-                @click="pushToWillys"
+                :disabled="storeBlockers.length > 0"
+                :loading="pushToStoreLoading"
+                @click="pushToStore"
               >
                 <UIcon
                   name="i-lucide-shopping-cart"
                   class="mr-2 h-4 w-4"
                 />
-                Lägg i Willys varukorg
+                Lägg i {{ activeChainLabel }} varukorgen
               </UButton>
               <UButton
                 color="primary"

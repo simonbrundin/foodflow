@@ -16,6 +16,7 @@
 - [custom-units-per-recipe](custom-units-per-recipe.md) - Egna enheter per recept
 - [zitadel-auth](zitadel-auth.md) - Zitadel-inloggning
 - [willys-cart](willys-cart.md) - Willys-varukorg (fyll butikens varukorg)
+- [ica-cart](ica-cart.md) - ICA-varukorg (fyll Handlas varukorg)
 - [user-store-accounts](user-store-accounts.md) - Butikskonton per användare
 <!-- /index -->
 
@@ -34,6 +35,7 @@ specs/
 ├── ingredient-conversions.md   # Enhetskonverteringar
 ├── custom-units-per-recipe.md  # Enheter per recept
 ├── zitadel-auth.md     # Inloggning
+├── ica-cart.md         # ICA-varukorg
 └── willys-cart.md      # Willys-varukorg
 ```
 
@@ -52,4 +54,5 @@ specs/
 | custom-units-per-recipe | implemented | Enheter per ingrediensrad |
 | zitadel-auth | implemented | OAuth 2.0 + PKCE, kräver config i respektive miljö |
 | willys-cart | implemented | Fyller Willys-varukorgen via ren HTTP och skickar till willys.se/varukorg för utcheckning |
-| user-store-accounts | implemented | Per-användare butikskonton (Willys), krypterat lagrade, används av varukorgspushen |
+| ica-cart | implemented | Fyller ICA Handlas varukorg via ren HTTP (IMS-inloggning) och skickar till handla.ica.se för utcheckning |
+| user-store-accounts | implemented | Per-användare butikskonton (ICA, Willys), krypterat lagrade, används av varukorgspushen |

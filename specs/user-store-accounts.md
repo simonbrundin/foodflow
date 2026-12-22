@@ -12,7 +12,7 @@ created: 2026-12-22
 Appen har tidigare haft en enda Willys-inloggning (`WILLYS_USERNAME` /
 `WILLYS_PASSWORD`) som delades av alla användare – varje varukorgs-export gick
 till samma Willys-konto. Varje inloggad användare ska kunna koppla sitt eget
-konto per butikskedja (först Willys).
+konto per butikskedja (ICA och Willys).
 
 ## Beskrivning
 
@@ -26,7 +26,8 @@ konto per butikskedja (först Willys).
 - API (kräver session):
   - `GET /api/store-accounts` – listar inloggad användares kopplingar.
   - `PUT /api/store-accounts/:chainId` – skapar/uppdaterar
-    `{ username, password }`; 400 för kedjor utan kontostöd.
+    `{ username, password }` (för ICA: personnummer + lösenord); 400 för kedjor
+    utan kontostöd.
   - `DELETE /api/store-accounts/:chainId` – tar bort kopplingen (404 om ingen finns).
   - `POST /api/store-accounts/:chainId/test` – loggar in och ut mot butiken med
     sparade uppgifter, sätter `last_verified_at`; 502 vid avvisad inloggning.
@@ -38,7 +39,7 @@ konto per butikskedja (först Willys).
 - UI: `/settings/connections` (fliken "Anslutningar" på `/settings`) visar
   status och låter användaren spara, testa, ändra och ta bort Willys-kontot.
 - Kedjor som stöder kontokoppling listas i `ACCOUNT_CONNECTABLE_CHAIN_IDS` i
-  `shared/utils/store-chains.ts` (just nu `['willys']`).
+  `shared/utils/store-chains.ts` (ICA och Willys: `['ica', 'willys']`).
 
 ## Acceptanskriterier
 
@@ -51,6 +52,9 @@ konto per butikskedja (först Willys).
 
 ## Anteckningar
 
+- 2026-12-22 (ICA): Lade till ICA-kontot i Anslutningar. ICA loggar in mot
+  Handla via IMS `IcaCustomers` (personnummer normaliserat till 12 siffror +
+  lösenord) och kan fylla ICA-varukorgen; se [ica-cart](ica-cart.md).
 - 2026-12-22: Implementerat och verifierat lokalt (vitest 195/195, typecheck 0,
   build 0; röktest mot temporär Postgres 16 + `nuxt dev`: CRUD, upsert,
   validering, krypterad rad i databasen, isolering mellan användare,

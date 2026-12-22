@@ -1,4 +1,5 @@
 import type { StoreChainId } from '#shared/utils/store-chains'
+import { DEFAULT_ICA_STORE_ID } from './ica-client'
 
 export interface SyncedProduct {
   externalId?: string
@@ -148,7 +149,7 @@ export function parseIcaProducts(payload: unknown, limit = 50): SyncedProduct[] 
       if (!name || price === undefined) continue
       const unitPrice = parseStructuredPrice(raw.unitPrice)
       const image = isRecord(raw.image) ? asString(raw.image.url) : asString(raw.imageUrl)
-      const externalId = asString(raw.retailerProductId) ?? asString(raw.productId) ?? asString(raw.id)
+      const externalId = asString(raw.productId) ?? asString(raw.retailerProductId) ?? asString(raw.id)
       const product: SyncedProduct = {
         externalId,
         name,
@@ -216,7 +217,7 @@ export async function fetchIcaProducts(
   fetchImpl: FetchLike = fetch
 ): Promise<SyncedProduct[]> {
   const params = new URLSearchParams({ q: query, tag: 'web', maxPageSize: String(limit) })
-  const url = `https://handlaprivatkund.ica.se/stores/1004599/api/webproductpagews/v6/product-pages/search?${params.toString()}`
+  const url = `https://handlaprivatkund.ica.se/stores/${DEFAULT_ICA_STORE_ID}/api/webproductpagews/v6/product-pages/search?${params.toString()}`
   const headers = new Headers()
   headers.set('Accept', 'application/json')
   headers.set('User-Agent', BROWSER_UA)

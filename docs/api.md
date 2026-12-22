@@ -1,6 +1,6 @@
 # API-referens
 
-> **Senaste uppdaterad:** 2026-12-19
+> **Senaste uppdaterad:** 2026-12-22
 
 Alla API-rutter ligger under `src/nuxt/server/api/` och serveras av
 Nitro-servern. Externt nås de via `https://foodflow.simonbrundin.com/api`
@@ -77,6 +77,8 @@ Nitro-servern. Externt nås de via `https://foodflow.simonbrundin.com/api`
 | `POST` | `/api/cart/add-item` | Lägg till en rad i varukorgen. |
 | `POST` | `/api/cart/:id/aggregate` | Slå ihop dubbletter (samma produkt/enhet) i en transaktion, räkna om totalpris. |
 | `GET` | `/api/cart/:id/export` | Exportera varukorgen. Query: `format=text` (default), `keep`, `markdown`. |
+| `POST` | `/api/cart/:id/willys` | Fyll användarens Willys-varukorg från Foodflow-listans produkter; returnerar `cartUrl` till willys.se/varukorg. |
+| `POST` | `/api/cart/:id/ica` | Fyll användarens ICA-varukorg (Handla) från Foodflow-listans produkter; returnerar `cartUrl` till handla.ica.se. |
 | `PUT` | `/api/cart/items/:id` | Uppdatera item: kvantitet, produktbyte (`storeProductId` måste tillhöra samma butik), köpt-markering, valfri. |
 | `DELETE` | `/api/cart/items/:id` | Ta bort item och räkna om totalen. |
 
@@ -100,7 +102,7 @@ Nitro-servern. Externt nås de via `https://foodflow.simonbrundin.com/api`
 | Metod | Endpoint | Beskrivning |
 |---|---|---|
 | `GET` | `/api/store-accounts` | Lista inloggad användares kopplade butikskonton (utan hemligheter). |
-| `PUT` | `/api/store-accounts/:chainId` | Spara/uppdatera koppling `{ username, password }`; kedjan måste stödja kontokoppling (Willys). |
+| `PUT` | `/api/store-accounts/:chainId` | Spara/uppdatera koppling `{ username, password }` (ICA: personnummer + lösenord); kedjan måste stödja kontokoppling (ICA, Willys). |
 | `DELETE` | `/api/store-accounts/:chainId` | Ta bort kopplingen. |
 | `POST` | `/api/store-accounts/:chainId/test` | Verifiera kopplingen genom inloggning mot butiken; uppdaterar `lastVerifiedAt`. |
 
