@@ -29,12 +29,13 @@ export interface PackageSize {
  * Tolka butikens förpackningsstorlek ur produktens unit-sträng.
  * Returnerar null när formatet inte kan tolkas.
  */
-export function parsePackageSize(productUnit: string): PackageSize | null {
-  const normalised = productUnit.trim().toLowerCase().replace(/\s+/g, '')
-  if (!normalised) return null
-  if (normalised === 'st') return { kind: 'count', amount: 1 }
+function parseSizeToken(token: string): PackageSize | null {
+  if (!token) return null
+  if (token === 'st') return { kind: 'count', amount: 1 }
+  if (token === 'kg') return { kind: 'weight', amount: 1000 }
+  if (token === 'l') return { kind: 'volume', amount: 1000 }
 
-  const match = normalised.match(/^(\d+(?:[.,]\d+)?)(kg|g|ml|cl|dl|l|pack|st|p)$/)
+  const match = token.match(/^(\d+(?:[.,]\d+)?)(kg|g|ml|cl|dl|l|pack|st|p)$/)
   if (!match) return null
 
   const numberText = match[1]
@@ -63,6 +64,50 @@ export function parsePackageSize(productUnit: string): PackageSize | null {
     default:
       return null
   }
+}
+
+export function parsePackageSize(productUnit: string): PackageSize | null {
+  let normalised = productUnit.trim().toLowerCase().replace(/\s+/g, '')
+  if (!normalised) return null
+
+  // Willys skriver ungefärliga vikter som "ca192g", "ca150g" och "ca: 1.2kg".
+  normalised = normalised.replace(/^ca(?::|\.)?/, '')
+
+  // Multipack: "12p/33cl", "12p 33cl", "12x33cl", "3x140g", "24p st".
+  // Willys skriver "6p/50cl" för 6 burkar à 50 cl (antal × styckvolym),
+  // men "6p/3l" och "3p/7,5dl" för totalmängden. cl räknas per styck,
+  // l/dl/ml är totalmängd.
+  const multi = normalised.match(/^(\d+)(?:p|x)\/?(.+)$/)
+  if (multi) {
+    const countText = multi[1]
+    const unitPart = multi[2]
+    const count = countText ? parseInt(countText, 10) : NaN
+    const size = unitPart ? parseSizeToken(unitPart) : null
+    if (!Number.isFinite(count) || count <= 0 || !size) return null
+    const isPerPiece = size.kind !== 'volume' || /cl$/.test(unitPart ?? '')
+    return isPerPiece
+      ? { kind: size.kind, amount: size.amount * count }
+      : size
+  }
+
+  // Dubbla storlekar: "170/360g", "61g/6dl", "2dl/1l", "1,55/720".
+  const dual = normalised.match(/^(\d[^/]*)\/(.+)$/)
+  if (dual) {
+    const last = dual[2]
+    if (!last) return null
+    const lastSize = parseSizeToken(last)
+    if (lastSize) return lastSize
+    // Sista delen utan enhet (t.ex. "1,55/720") är vikt i gram.
+    if (/^\d+(?:[.,]\d+)?$/.test(last)) {
+      const amount = Number(last.replace(',', '.'))
+      return Number.isFinite(amount) && amount > 0
+        ? { kind: 'weight', amount }
+        : null
+    }
+    return null
+  }
+
+  return parseSizeToken(normalised)
 }
 
 /**

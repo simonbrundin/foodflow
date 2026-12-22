@@ -267,7 +267,10 @@ export interface ShoppingCartItem {
   ingredientTypeName: string
   storeProductId: string
   storeProductName: string
+  externalId?: string
+  productUnit?: string
   brand?: string
+  imageUrl?: string
   quantity: number
   unit: string
   pricePerUnit: number

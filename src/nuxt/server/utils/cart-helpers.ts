@@ -181,7 +181,8 @@ export async function getCartById(cartId: string): Promise<ShoppingCart | null> 
 
   const items = await query(`
     SELECT sci.*, it.name as ingredient_type_name,
-           sp.name as store_product_name, sp.brand
+           sp.name as store_product_name, sp.brand, sp.image_url,
+           sp.external_id, sp.unit as product_unit
     FROM shopping_cart_items sci
     LEFT JOIN ingredient_types it ON sci.ingredient_type_id = it.id
     LEFT JOIN store_products sp ON sci.store_product_id = sp.id

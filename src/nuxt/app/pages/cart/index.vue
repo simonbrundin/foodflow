@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ShoppingCart, ShoppingCartItem, StoreProduct } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
+import { planWillysCart } from '#shared/utils/willys-cart'
 
 const { data: cart, pending, refresh } = await useFetch<ShoppingCart>('/api/cart')
 
@@ -26,9 +27,32 @@ const storeUrl = computed(() => {
 const isWillysStore = computed(() => storeUrl.value === storeUrls.willys)
 const pushToWillysLoading = ref(false)
 
+const willysPlan = computed(() => planWillysCart(cart.value?.items ?? []))
+const willysBlockers = computed<string[]>(() => {
+  if (!isWillysStore.value) return []
+  const items = cart.value?.items ?? []
+  if (items.length === 0) return ['Varukorgen är tom']
+  if (willysPlan.value.issues.length > 0) 
+    return willysPlan.value.issues.map(issue => issue.message)
+  if (willysPlan.value.activeCount === 0)
+    return ['Alla varor är redan markerade som köpta']
+  return []
+})
+const willysItemIssues = computed(() => {
+  const map = new Map<string, string>()
+  for (const issue of willysPlan.value.issues) {
+    if (issue.itemId) map.set(issue.itemId, issue.message)
+  }
+  return map
+})
+
 async function pushToWillys() {
   if (!cart.value) return
   error.value = null
+  if (willysBlockers.value.length > 0) {
+    error.value = `Kunde inte fylla Willys-varukorgen: ${willysBlockers.value.join('; ')}`
+    return
+  }
   pushToWillysLoading.value = true
   try {
     const result = await $fetch<{ cartUrl: string }>(`/api/cart/${cart.value.id}/willys`, {
@@ -312,9 +336,17 @@ async function selectSwapProduct(product: StoreProduct) {
                 @change="toggleChecked(item)"
               >
 
-              <!-- Product Image Placeholder -->
-              <div class="flex h-16 w-16 items-center justify-center rounded-lg bg-gray-100">
+              <!-- Product Image -->
+              <div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
+                <img
+                  v-if="item.imageUrl"
+                  :src="item.imageUrl"
+                  :alt="item.storeProductName"
+                  class="h-full w-full object-contain"
+                  loading="lazy"
+                >
                 <UIcon
+                  v-else
                   name="i-lucide-package"
                   class="h-8 w-8 text-gray-400"
                 />
@@ -344,6 +376,12 @@ async function selectSwapProduct(product: StoreProduct) {
                 >
                   Byt produkt
                 </button>
+                <p
+                  v-if="isWillysStore && !item.isChecked && willysItemIssues.get(item.id)"
+                  class="mt-1 text-xs text-red-600"
+                >
+                  {{ willysItemIssues.get(item.id) }}
+                </p>
               </div>
 
               <!-- Quantity Controls -->
@@ -423,6 +461,13 @@ async function selectSwapProduct(product: StoreProduct) {
               variant="soft"
               :description="error"
             />
+            <UAlert
+              v-if="isWillysStore && willysBlockers.length > 0"
+              color="warning"
+              variant="soft"
+              title="Willys-varukorgen är inte redo än"
+              :description="`Åtgärda först: ${willysBlockers.join('; ')}`"
+            />
           </div>
 
           <template #footer>
@@ -432,6 +477,7 @@ async function selectSwapProduct(product: StoreProduct) {
                 color="primary"
                 class="w-full"
                 block
+                :disabled="willysBlockers.length > 0"
                 :loading="pushToWillysLoading"
                 @click="pushToWillys"
               >

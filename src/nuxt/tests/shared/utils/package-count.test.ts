@@ -12,6 +12,26 @@ describe('parsePackageSize', () => {
     expect(parsePackageSize('st')).toEqual({ kind: 'count', amount: 1 })
   })
 
+  it('parses approximate and multipack formats from Willys', () => {
+    expect(parsePackageSize('ca192g')).toEqual({ kind: 'weight', amount: 192 })
+    expect(parsePackageSize('ca150g')).toEqual({ kind: 'weight', amount: 150 })
+    expect(parsePackageSize('ca: 1.2kg')).toEqual({ kind: 'weight', amount: 1200 })
+    expect(parsePackageSize('6p/3l')).toEqual({ kind: 'volume', amount: 3000 })
+    expect(parsePackageSize('6p/50cl')).toEqual({ kind: 'volume', amount: 3000 })
+    expect(parsePackageSize('12p/33cl')).toEqual({ kind: 'volume', amount: 3960 })
+    expect(parsePackageSize('12p 33cl')).toEqual({ kind: 'volume', amount: 3960 })
+    expect(parsePackageSize('12x33cl')).toEqual({ kind: 'volume', amount: 3960 })
+    expect(parsePackageSize('3x140g')).toEqual({ kind: 'weight', amount: 420 })
+    expect(parsePackageSize('3p/7,5dl')).toEqual({ kind: 'volume', amount: 750 })
+    expect(parsePackageSize('24p st')).toEqual({ kind: 'count', amount: 24 })
+    expect(parsePackageSize('170/360g')).toEqual({ kind: 'weight', amount: 360 })
+    expect(parsePackageSize('61g/6dl')).toEqual({ kind: 'volume', amount: 600 })
+    expect(parsePackageSize('2dl/1l')).toEqual({ kind: 'volume', amount: 1000 })
+    expect(parsePackageSize('kg')).toEqual({ kind: 'weight', amount: 1000 })
+    expect(parsePackageSize('kr/kg')).toBeNull()
+    expect(parsePackageSize('kr/st')).toBeNull()
+  })
+
   it('returns null for unknown formats', () => {
     expect(parsePackageSize('')).toBeNull()
     expect(parsePackageSize('något')).toBeNull()
@@ -27,6 +47,8 @@ describe('packagesNeeded', () => {
     expect(packagesNeeded(3, 'l', '1,5l')).toBe(2)
     expect(packagesNeeded(2.5, 'kg', '1kg')).toBe(3)
     expect(packagesNeeded(900, 'g', '1kg')).toBe(1)
+    expect(packagesNeeded(25, 'g', 'ca192g')).toBe(1)
+    expect(packagesNeeded(2000, 'ml', '6p/3l')).toBe(1)
   })
 
   it('counts packages for pieces (st) products', () => {

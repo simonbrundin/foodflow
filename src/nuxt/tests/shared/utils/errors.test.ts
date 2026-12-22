@@ -34,6 +34,13 @@ describe('getErrorMessage', () => {
     expect(getErrorMessage(err, 'fallback')).toBe('From data')
   })
 
+  it('prefers data.message on an Error instance (ofetch FetchError)', () => {
+    const err = Object.assign(new Error('[POST] "/api/cart/x/willys": 400'), {
+      data: { message: 'Kunde inte fylla Willys-varukorgen: saknar kod' }
+    })
+    expect(getErrorMessage(err, 'fallback')).toBe('Kunde inte fylla Willys-varukorgen: saknar kod')
+  })
+
   it('returns fallback when data.message is not a string', () => {
     const err = { data: { message: { nested: true } }, message: 'top' }
     expect(getErrorMessage(err, 'fallback')).toBe('top')

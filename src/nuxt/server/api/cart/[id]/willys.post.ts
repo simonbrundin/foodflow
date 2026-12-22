@@ -1,7 +1,7 @@
 import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { query, queryOne } from '~/server/utils/db'
 import { WillysApiError, WillysClient } from '~/server/utils/willys-client'
-import { packagesNeeded } from '#shared/utils/package-count'
+import { planWillysCart } from '#shared/utils/willys-cart'
 
 const WILLYS_CART_URL = 'https://www.willys.se/varukorg'
 
@@ -70,30 +70,23 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const desired = new Map<string, number>()
-  const plannedNames = new Map<string, string>()
-  const problems: string[] = []
-
-  for (const item of active) {
-    const label = item.store_product_name || item.ingredient_type_name || 'okänd vara'
-    if (!item.external_id) {
-      problems.push(`${label} saknar Willys-produktkod (mappa produkten igen)`)
-      continue
-    }
-    const packages = packagesNeeded(Number(item.quantity), item.unit, item.product_unit)
-    if (!packages) {
-      problems.push(`${label}: kan inte räkna om ${item.quantity} ${item.unit} till förpackningar av "${item.product_unit}"`)
-      continue
-    }
-    desired.set(item.external_id, (desired.get(item.external_id) ?? 0) + packages)
-    plannedNames.set(item.external_id, label)
-  }
+  const plan = planWillysCart(active.map(item => ({
+    id: item.id,
+    quantity: Number(item.quantity),
+    unit: item.unit,
+    isChecked: item.is_checked,
+    ingredientTypeName: item.ingredient_type_name,
+    storeProductName: item.store_product_name,
+    productUnit: item.product_unit,
+    externalId: item.external_id
+  })))
+  const { desired, plannedNames } = plan
 
   // Validera allt innan någonting skrivs till Willys – inga halvfyllda varukorgar.
-  if (problems.length > 0) {
+  if (plan.issues.length > 0) {
     throw createError({
       statusCode: 400,
-      message: `Kunde inte fylla Willys-varukorgen: ${problems.join('; ')}`
+      message: `Kunde inte fylla Willys-varukorgen: ${plan.issues.map(issue => issue.message).join('; ')}`
     })
   }
 
