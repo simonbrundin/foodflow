@@ -75,6 +75,13 @@ export default defineNuxtConfig({
     '~/server': fileURLToPath(new URL('./server', import.meta.url))
   },
 
+  icon: {
+    serverBundle: 'local',
+    clientBundle: {
+      scan: true
+    }
+  },
+
   routeRules: {
     // Startsidan prerendrades vid bygget, men den läser veckoplan, recept och
     // varukorg. I CI finns ingen databas, så den statiska sidan bakade in

@@ -360,7 +360,6 @@ async function removeConversion(conversion: IngredientConversion) {
             <UButton
               size="xs"
               variant="outline"
-              icon="i-lucide-arrow-left-right"
               @click="openConversions(ingredient)"
             >
               Konverteringar
@@ -368,7 +367,6 @@ async function removeConversion(conversion: IngredientConversion) {
             <UButton
               size="xs"
               variant="outline"
-              icon="i-lucide-pencil"
               @click="openRename(ingredient)"
             >
               Redigera
@@ -377,12 +375,12 @@ async function removeConversion(conversion: IngredientConversion) {
               size="xs"
               variant="ghost"
               color="error"
-              icon="i-lucide-trash-2"
               :loading="deletingId === ingredient.id"
               :disabled="deletingId !== null && deletingId !== ingredient.id"
-              :aria-label="`Ta bort ${ingredient.name}`"
               @click="removeIngredient(ingredient)"
-            />
+            >
+              Ta bort
+            </UButton>
           </div>
         </div>
       </div>
@@ -514,7 +512,7 @@ async function removeConversion(conversion: IngredientConversion) {
       <template #body>
         <div class="space-y-4">
           <p class="text-sm text-gray-500">
-            Används när recept räknar om mellan vikt och volym, t.ex. att 1 dl vetemjöl väger 65 g.
+            Används när recept räknar om mellan vikt och volym, t.ex. att 1 dl vetemjöl väger 60 g.
           </p>
           <div v-if="conversionsForModal.length === 0" class="text-sm text-gray-500">
             Inga konverteringar är satta för den här ingrediensen.
@@ -533,11 +531,11 @@ async function removeConversion(conversion: IngredientConversion) {
                 size="xs"
                 variant="ghost"
                 color="error"
-                icon="i-lucide-trash-2"
                 :loading="deletingConversionId === conversion.id"
-                :aria-label="'Ta bort konvertering'"
                 @click="removeConversion(conversion)"
-              />
+              >
+                Ta bort
+              </UButton>
             </div>
           </div>
 
@@ -564,7 +562,7 @@ async function removeConversion(conversion: IngredientConversion) {
               <UInput v-model="newConversion.notes" placeholder="t.ex. struken" class="w-full" />
             </div>
             <p class="text-xs text-gray-500">
-              Exempel: 1 dl vetemjöl = 65 g betyder Från dl, Till g, Faktor 65.
+              Exempel: 1 dl vetemjöl = 60 g betyder Från dl, Till g, Faktor 60.
             </p>
             <UAlert
               v-if="conversionError"
