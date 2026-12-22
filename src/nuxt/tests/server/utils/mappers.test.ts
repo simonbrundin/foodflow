@@ -6,6 +6,7 @@ import {
   mapIngredientType,
   mapIngredientConversion,
   mapProductMapping,
+  mapShoppingCartItem,
   parseJsonField
 } from '../../../server/utils/mappers'
 
@@ -310,5 +311,54 @@ describe('mapProductMapping', () => {
       priority: 0
     })
     expect(result.scope).toBe('personal')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// mapShoppingCartItem
+// ---------------------------------------------------------------------------
+
+describe('mapShoppingCartItem', () => {
+  it('mappar produktens bild-URL till imageUrl', () => {
+    const result = mapShoppingCartItem({
+      id: 'item-1',
+      cart_id: 'cart-1',
+      ingredient_type_id: 'ing-1',
+      ingredient_type_name: 'Tomat',
+      store_product_id: 'prod-1',
+      store_product_name: 'Kvisttomater 500g',
+      brand: 'Svenska',
+      image_url: 'https://cdn.example.com/tomat.jpg',
+      quantity: 1,
+      unit: 'st',
+      price_per_unit: 20,
+      total_price: 20,
+      is_resolved: true,
+      is_optional: false,
+      is_checked: false
+    })
+
+    expect(result.imageUrl).toBe('https://cdn.example.com/tomat.jpg')
+  })
+
+  it('lämnar imageUrl odefinierat när produkten saknar bild', () => {
+    const result = mapShoppingCartItem({
+      id: 'item-1',
+      cart_id: 'cart-1',
+      ingredient_type_id: 'ing-1',
+      ingredient_type_name: 'Tomat',
+      store_product_id: 'prod-1',
+      store_product_name: 'Kvisttomater 500g',
+      image_url: null,
+      quantity: 1,
+      unit: 'st',
+      price_per_unit: 20,
+      total_price: 20,
+      is_resolved: true,
+      is_optional: false,
+      is_checked: false
+    })
+
+    expect(result.imageUrl).toBeUndefined()
   })
 })
