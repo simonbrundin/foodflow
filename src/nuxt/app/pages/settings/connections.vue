@@ -112,12 +112,9 @@ async function removeConnection() {
 </script>
 
 <template>
-  <div class="page-shell space-y-7">
+  <div class="space-y-7">
     <div>
-      <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-600">
-        Anpassa Foodflow
-      </p>
-      <h1 class="mt-1 text-3xl font-extrabold tracking-tight text-gray-950">
+      <h1 class="text-2xl font-bold text-gray-900">
         Anslutningar
       </h1>
       <p class="mt-1 text-sm text-gray-500">

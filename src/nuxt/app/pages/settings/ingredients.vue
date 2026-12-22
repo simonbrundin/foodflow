@@ -157,13 +157,10 @@ async function saveRename() {
 </script>
 
 <template>
-  <div class="page-shell space-y-7">
+  <div class="space-y-7">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-600">
-          Anpassa Foodflow
-        </p>
-        <h1 class="mt-1 text-3xl font-extrabold tracking-tight text-gray-950">
+        <h1 class="text-2xl font-bold text-gray-900">
           Ingredienser
         </h1>
         <p class="mt-1 text-sm text-gray-500">
