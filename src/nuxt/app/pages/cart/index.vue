@@ -566,14 +566,31 @@ async function selectSwapProduct(product: StoreProduct) {
             v-for="product in swapResults"
             :key="product.id"
             type="button"
-            class="flex w-full items-center justify-between gap-4 px-2 py-3 text-left hover:bg-emerald-50"
+            class="flex w-full items-center gap-3 px-2 py-3 text-left hover:bg-emerald-50"
             @click="selectSwapProduct(product)"
           >
-            <span class="min-w-0">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded bg-gray-100">
+              <UIcon
+                v-if="!product.imageUrl"
+                name="i-lucide-package"
+                class="h-5 w-5 text-gray-400"
+              />
+              <img
+                v-else
+                :src="product.imageUrl"
+                :alt="product.name"
+                class="h-10 w-10 object-cover"
+                loading="lazy"
+              >
+            </span>
+            <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-medium text-gray-900">{{ product.name }}</span>
               <span v-if="product.brand" class="block text-xs text-gray-500">{{ product.brand }}</span>
             </span>
-            <span class="whitespace-nowrap text-sm text-gray-600">{{ product.price.toFixed(2) }} kr</span>
+            <span class="whitespace-nowrap text-right">
+              <span class="block text-sm text-gray-600">{{ product.price.toFixed(2) }} kr</span>
+              <span class="block text-xs text-emerald-600">{{ product.pricePerKg.toFixed(2) }} kr/kg</span>
+            </span>
           </button>
         </div>
         </div>

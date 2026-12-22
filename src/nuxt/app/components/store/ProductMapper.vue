@@ -298,11 +298,18 @@ function clearSearchError() {
             :class="{ 'bg-emerald-50': selectedProduct?.id === product.id }"
             @click="selectProduct(product)"
           >
-            <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-gray-100">
+            <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded bg-gray-100">
               <UIcon
+                v-if="!product.imageUrl"
                 name="i-lucide-package"
                 class="h-5 w-5 text-gray-400"
               />
+              <img
+                v-else
+                :src="product.imageUrl"
+                :alt="product.name"
+                class="h-10 w-10 object-cover"
+              >
             </div>
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-medium">
