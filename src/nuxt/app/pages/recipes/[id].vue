@@ -2,6 +2,7 @@
 import type { Recipe, RecipeIngredient, IngredientType, Unit, IngredientConversion, UserIngredientUnitPreference } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
 import { convertUnits, getConvertibleUnitIds } from '#shared/utils/unit-conversion'
+import { ingredientImageUrl, resolveIngredientImageSlug } from '#shared/utils/ingredient-images'
 import draggable from 'vuedraggable'
 
 const route = useRoute()
@@ -366,6 +367,18 @@ function removeTag(index: number) {
 
 function getIngredientName(ingredient: RecipeIngredient) {
   return ingredient.ingredientTypeName || ingredient.ingredientTypeId
+}
+
+function getIngredientImageUrl(ingredient: RecipeIngredient): string | undefined {
+  const ingredientType = ingredientTypes.value?.find(type => type.id === ingredient.ingredientTypeId)
+  const name = ingredient.ingredientTypeName || ingredientType?.name
+  return ingredientImageUrl(resolveIngredientImageSlug(name))
+}
+
+function getIngredientInitial(ingredient: RecipeIngredient): string {
+  const ingredientType = ingredientTypes.value?.find(type => type.id === ingredient.ingredientTypeId)
+  const name = ingredient.ingredientTypeName || ingredientType?.name || '?'
+  return name.charAt(0).toUpperCase()
 }
 
 const { isInWeekPlan, getWeekPlanEntries, removeFromWeekPlan } = useWeekPlan()
@@ -1013,19 +1026,35 @@ async function handleRemoveFromPlan(entryId: string) {
                     </UButton>
                   </div>
                 </div>
-                <div class="mt-3">
-                  <label class="mb-1 block text-[11px] font-semibold text-slate-500">Ingrediens</label>
-                  <USelectMenu
-                    :model-value="ing.ingredientTypeId"
-                    :items="ingredientSelectItems"
-                    value-key="value"
-                    :search-input="{ placeholder: 'Sök ingrediens...' }"
-                    :ui="{ content: 'min-w-[18rem]' }"
-                    placeholder="Välj ingrediens"
-                    class="w-full"
-                    aria-label="Ingrediens"
-                    @update:model-value="onIngredientTypeChange(ing, $event)"
-                  />
+                <div class="mt-3 flex items-end gap-2">
+                  <div class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
+                    <img
+                      v-if="getIngredientImageUrl(ing)"
+                      :src="getIngredientImageUrl(ing)"
+                      :alt="getIngredientName(ing)"
+                      class="h-9 w-9 object-cover"
+                      width="36"
+                      height="36"
+                      loading="lazy"
+                    >
+                    <span v-else class="text-xs font-semibold text-gray-400">
+                      {{ getIngredientInitial(ing) }}
+                    </span>
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <label class="mb-1 block text-[11px] font-semibold text-slate-500">Ingrediens</label>
+                    <USelectMenu
+                      :model-value="ing.ingredientTypeId"
+                      :items="ingredientSelectItems"
+                      value-key="value"
+                      :search-input="{ placeholder: 'Sök ingrediens...' }"
+                      :ui="{ content: 'min-w-[18rem]' }"
+                      placeholder="Välj ingrediens"
+                      class="w-full"
+                      aria-label="Ingrediens"
+                      @update:model-value="onIngredientTypeChange(ing, $event)"
+                    />
+                  </div>
                 </div>
                 <div class="mt-3">
                   <label class="mb-1 block text-[11px] font-semibold text-slate-500">Anteckning</label>
@@ -1059,11 +1088,25 @@ async function handleRemoveFromPlan(entryId: string) {
               <li
                 v-for="(ing, index) in scaledIngredients"
                 :key="index"
-                class="group flex items-center gap-4 py-3 first:pt-0 last:pb-0"
+                class="group flex items-center gap-3 py-3 first:pt-0 last:pb-0"
               >
                 <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-700">
                   {{ index + 1 }}
                 </span>
+                <div class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
+                  <img
+                    v-if="getIngredientImageUrl(ing)"
+                    :src="getIngredientImageUrl(ing)"
+                    :alt="getIngredientName(ing)"
+                    class="h-9 w-9 object-cover"
+                    width="36"
+                    height="36"
+                    loading="lazy"
+                  >
+                  <span v-else class="text-xs font-semibold text-gray-400">
+                    {{ getIngredientInitial(ing) }}
+                  </span>
+                </div>
                 <div class="min-w-0 flex-1 text-left">
                   <div class="truncate font-medium text-gray-800">
                     {{ getIngredientName(ing) }}

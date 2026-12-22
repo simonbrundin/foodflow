@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { IngredientType, RecipeDifficulty, Unit, UserIngredientUnitPreference } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
+import { ingredientImageUrl, resolveIngredientImageSlug } from '#shared/utils/ingredient-images'
 
 definePageMeta({
   layout: 'default'
@@ -64,6 +65,16 @@ const difficultyOptions = [
   { label: 'Medel', value: 'medium' },
   { label: 'Svår', value: 'hard' }
 ]
+
+function getIngredientImageUrl(ingredientTypeId: string): string | undefined {
+  const ingredientType = ingredientTypes.value?.find(type => type.id === ingredientTypeId)
+  return ingredientImageUrl(resolveIngredientImageSlug(ingredientType?.name))
+}
+
+function getIngredientInitial(ingredientTypeId: string): string {
+  const ingredientType = ingredientTypes.value?.find(type => type.id === ingredientTypeId)
+  return (ingredientType?.name || '?').charAt(0).toUpperCase()
+}
 
 function defaultUnitForIngredient(ingredientTypeId: string): string {
   const preferred = preferredUnitByIngredient.value.get(ingredientTypeId)
@@ -302,15 +313,31 @@ async function createRecipe() {
           </div>
           <div class="min-w-0">
             <label class="mb-1 block text-xs font-medium text-gray-500">Ingrediens</label>
-            <USelectMenu
-              :model-value="ing.ingredientTypeId"
-              :items="ingredientOptions"
-              value-key="value"
-              :search-input="{ placeholder: 'Sök ingrediens...' }"
-              placeholder="Välj ingrediens"
-              class="w-full"
-              @update:model-value="onIngredientTypeChange(ing, $event)"
-            />
+            <div class="flex items-center gap-2">
+              <div class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
+                <img
+                  v-if="getIngredientImageUrl(ing.ingredientTypeId)"
+                  :src="getIngredientImageUrl(ing.ingredientTypeId)"
+                  :alt="getIngredientInitial(ing.ingredientTypeId)"
+                  class="h-8 w-8 object-cover"
+                  width="32"
+                  height="32"
+                  loading="lazy"
+                >
+                <span v-else class="text-xs font-semibold text-gray-400">
+                  {{ getIngredientInitial(ing.ingredientTypeId) }}
+                </span>
+              </div>
+              <USelectMenu
+                :model-value="ing.ingredientTypeId"
+                :items="ingredientOptions"
+                value-key="value"
+                :search-input="{ placeholder: 'Sök ingrediens...' }"
+                placeholder="Välj ingrediens"
+                class="min-w-0 flex-1"
+                @update:model-value="onIngredientTypeChange(ing, $event)"
+              />
+            </div>
           </div>
           <div class="min-w-0">
             <label class="mb-1 block text-xs font-medium text-gray-500">Anteckning</label>
