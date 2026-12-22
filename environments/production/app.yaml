@@ -12,7 +12,7 @@ spec:
   domain: foodflow.simonbrundin.com
   timeout: 30s
   replicas:
-    nuxt: 1
+    nuxt: 2
     api: 2
   healthPath: /api/settings
   images:
