@@ -78,6 +78,11 @@ export interface IngredientConversion {
   createdAt: Date
 }
 
+export interface UserIngredientUnitPreference {
+  ingredientTypeId: string
+  unitId: string
+}
+
 // --------------------
 // Recipes
 // --------------------

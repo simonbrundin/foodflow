@@ -19,6 +19,7 @@ export type {
   Unit,
   IngredientType,
   IngredientConversion,
+  UserIngredientUnitPreference,
   RecipeIngredient,
   Recipe,
   ParsedIngredient,

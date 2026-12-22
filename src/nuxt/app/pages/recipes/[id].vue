@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { Recipe, RecipeIngredient, IngredientType, Unit, IngredientConversion } from '~/types'
+import type { Recipe, RecipeIngredient, IngredientType, Unit, IngredientConversion, UserIngredientUnitPreference } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
+import { collectIngredientUnitIds, convertUnits } from '#shared/utils/unit-conversion'
 import draggable from 'vuedraggable'
 
 const route = useRoute()
@@ -30,51 +31,68 @@ const { data: conversions } = useFetch<IngredientConversion[]>('/api/ingredient-
   default: () => []
 })
 
+// Personliga visningsenheter per ingrediens
+const { data: unitPreferences, refresh: refreshUnitPreferences } = useFetch<UserIngredientUnitPreference[]>(
+  '/api/user-ingredient-units',
+  { default: () => [] }
+)
+const preferredUnitByIngredient = computed(() => new Map(
+  (unitPreferences.value || []).map(pref => [pref.ingredientTypeId, pref.unitId])
+))
+const conversionUnits = computed(() => (units.value || []).map(unit => ({
+  id: unit.id,
+  type: unit.type,
+  toGramFactor: unit.toGramFactor,
+  toMlFactor: unit.toMlFactor
+})))
+const conversionRules = computed(() => (conversions.value || []).map(conversion => ({
+  ingredientTypeId: conversion.ingredientTypeId,
+  unitFrom: conversion.unitFrom,
+  unitTo: conversion.unitTo,
+  conversionFactor: conversion.conversionFactor
+})))
+
 // Get unit by ID
 function getUnit(unitId: string): Unit | undefined {
   return units.value?.find(u => u.id === unitId)
 }
 
-// Get available units for an ingredient type
-function getAvailableUnits(ingredientTypeId: string): Unit[] {
-  if (!units.value) return []
+function defaultUnitForIngredient(ingredientTypeId: string): string {
+  const preferred = preferredUnitByIngredient.value.get(ingredientTypeId)
+  if (preferred && units.value?.some(unit => unit.id === preferred)) return preferred
 
-  // Get conversions for this ingredient
-  const ingredientConversions = conversions.value?.filter(
-    c => c.ingredientTypeId === ingredientTypeId
-  ) || []
-
-  // Get the default unit for this ingredient type
   const ingredientType = ingredientTypes.value?.find(it => it.id === ingredientTypeId)
-  const defaultUnitId = ingredientType?.defaultUnitId || 'st'
-  const defaultUnit = units.value.find(u => u.id === defaultUnitId)
+  const defaultUnitId = ingredientType?.defaultUnitId
+  if (defaultUnitId && units.value?.some(unit => unit.id === defaultUnitId)) return defaultUnitId
 
-  // Start with the default unit
-  const availableUnitIds = new Set<string>([defaultUnitId])
+  return units.value?.some(unit => unit.id === 'g') ? 'g' : units.value?.[0]?.id || 'st'
+}
 
-  // Add units from conversions
-  for (const conv of ingredientConversions) {
-    availableUnitIds.add(conv.unitFrom)
-  }
-
-  // If we still only have 1 unit, add other units of the same type
-  // so the user has something to cycle through
-  if (availableUnitIds.size <= 1 && defaultUnit) {
-    const sameTypeUnits = units.value.filter(u => u.type === defaultUnit.type)
-    for (const u of sameTypeUnits) {
-      availableUnitIds.add(u.id)
+// Available units include both directions of the ingredient's conversions, so
+// e.g. vetemjöl's dl→g rule makes both dl and g selectable.
+function getAvailableUnits(ingredientTypeId: string, currentUnitId?: string): Unit[] {
+  if (!units.value) return []
+  const ingredientType = ingredientTypes.value?.find(it => it.id === ingredientTypeId)
+  const unitIds = collectIngredientUnitIds(
+    ingredientTypeId,
+    conversionUnits.value,
+    conversionRules.value,
+    {
+      defaultUnitId: ingredientType?.defaultUnitId || 'st',
+      extraUnitIds: [
+        preferredUnitByIngredient.value.get(ingredientTypeId),
+        currentUnitId
+      ]
     }
-  }
-
-  // Return units sorted by type
+  )
   return units.value
-    .filter(u => availableUnitIds.has(u.id))
+    .filter(u => unitIds.includes(u.id))
     .sort((a, b) => a.sortOrder - b.sortOrder)
 }
 
 // Get next unit in cycle
 function getNextUnit(currentUnitId: string, ingredientTypeId: string): Unit | null {
-  const available = getAvailableUnits(ingredientTypeId)
+  const available = getAvailableUnits(ingredientTypeId, currentUnitId)
   if (available.length <= 1) {
     return null
   }
@@ -85,104 +103,39 @@ function getNextUnit(currentUnitId: string, ingredientTypeId: string): Unit | nu
 }
 
 // Convert an amount between two units. Ingredient-specific conversions take
-// precedence over generic weight/volume conversions.
+// precedence over generic weight/volume conversions. Returns null when no
+// safe conversion exists.
 function convertAmount(
   amount: number,
   fromUnitId: string,
   toUnitId: string,
   ingredientTypeId: string
-): number {
-  if (fromUnitId === toUnitId) return amount
-
-  const directConversion = conversions.value?.find(
-    conversion => conversion.ingredientTypeId === ingredientTypeId
-      && conversion.unitFrom === fromUnitId
-      && conversion.unitTo === toUnitId
+): number | null {
+  return convertUnits(
+    amount,
+    fromUnitId,
+    toUnitId,
+    ingredientTypeId,
+    conversionUnits.value,
+    conversionRules.value
   )
-  if (directConversion) {
-    return amount * directConversion.conversionFactor
-  }
-
-  const reverseConversion = conversions.value?.find(
-    conversion => conversion.ingredientTypeId === ingredientTypeId
-      && conversion.unitFrom === toUnitId
-      && conversion.unitTo === fromUnitId
-  )
-  if (reverseConversion && reverseConversion.conversionFactor !== 0) {
-    return amount / reverseConversion.conversionFactor
-  }
-
-  const fromUnit = getUnit(fromUnitId)
-  const toUnit = getUnit(toUnitId)
-
-  // Generic conversion within the same dimension.
-  if (
-    fromUnit?.type === 'weight'
-    && toUnit?.type === 'weight'
-    && fromUnit.toGramFactor
-    && toUnit.toGramFactor
-  ) {
-    return amount * fromUnit.toGramFactor / toUnit.toGramFactor
-  }
-
-  if (
-    fromUnit?.type === 'volume'
-    && toUnit?.type === 'volume'
-    && fromUnit.toMlFactor
-    && toUnit.toMlFactor
-  ) {
-    return amount * fromUnit.toMlFactor / toUnit.toMlFactor
-  }
-
-  // No safe conversion exists, so keep the amount unchanged.
-  return amount
 }
 
-// Cycle to next unit
-async function cycleUnit(ing: RecipeIngredient, index: number) {
-  const nextUnit = getNextUnit(ing.unitId, ing.ingredientTypeId)
+// Cycle the personal display unit for this ingredient (does not modify the
+// shared recipe).
+async function cycleUnit(ing: RecipeIngredient & { displayUnitId?: string }) {
+  const currentUnitId = ing.displayUnitId || ing.unitId
+  const nextUnit = getNextUnit(currentUnitId, ing.ingredientTypeId)
   if (!nextUnit) return
 
-  // Update locally first for immediate feedback
-  if (recipe.value && index >= 0 && index < recipe.value.ingredients.length) {
-    // Convert the amount as well as changing the displayed unit.
-    const newAmount = convertAmount(
-      ing.amount,
-      ing.unitId,
-      nextUnit.id,
-      ing.ingredientTypeId
-    )
-
-    // Create a new ingredients array with the updated ingredient
-    // This is necessary for Vue to detect the change (reactive deep updates)
-    const currentIngredient = recipe.value.ingredients[index]
-    if (!currentIngredient) return
-
-    const newIngredients = [...recipe.value.ingredients]
-    newIngredients[index] = {
-      ...currentIngredient,
-      unitId: nextUnit.id,
-      amount: newAmount
-    }
-    recipe.value = {
-      ...recipe.value,
-      ingredients: newIngredients
-    }
-
-    // Save to backend using index as ingredientId (since ingredients don't have IDs)
-    try {
-      await $fetch(`/api/recipes/${id}/ingredients/${index}`, {
-        method: 'PUT',
-        body: {
-          unitId: nextUnit.id,
-          amount: newAmount
-        }
-      })
-    } catch (e) {
-      console.error('Failed to update unit:', e)
-      // Refresh to get correct state
-      await refresh()
-    }
+  try {
+    await $fetch(`/api/user-ingredient-units/${ing.ingredientTypeId}`, {
+      method: 'PUT',
+      body: { unitId: nextUnit.id }
+    })
+    await refreshUnitPreferences()
+  } catch (e) {
+    console.error('Failed to update unit preference:', e)
   }
 }
 
@@ -359,18 +312,19 @@ const ingredientSelectItems = computed(() =>
   }))
 )
 
-function defaultUnitForIngredient(ingredientTypeId: string): string {
-  const defaultUnitId = ingredientTypes.value?.find(type => type.id === ingredientTypeId)?.defaultUnitId
-  if (defaultUnitId && units.value?.some(unit => unit.id === defaultUnitId)) {
-    return defaultUnitId
-  }
-  return units.value?.some(unit => unit.id === 'g') ? 'g' : units.value?.[0]?.id || 'st'
-}
-
 function onIngredientTypeChange(ing: RecipeIngredient, ingredientTypeId: unknown) {
   if (typeof ingredientTypeId !== 'string') return
   ing.ingredientTypeId = ingredientTypeId
   ing.unitId = defaultUnitForIngredient(ingredientTypeId)
+}
+
+function onEditUnitChange(ing: RecipeIngredient, unitId: unknown) {
+  if (typeof unitId !== 'string' || unitId === ing.unitId) return
+  const converted = convertAmount(ing.amount, ing.unitId, unitId, ing.ingredientTypeId)
+  if (converted !== null) {
+    ing.amount = Math.round(converted * 100) / 100
+  }
+  ing.unitId = unitId
 }
 
 function addIngredient() {
@@ -431,10 +385,23 @@ const servings = ref(recipe.value?.servings || 4)
 const scaledIngredients = computed(() => {
   if (!recipe.value) return []
   const scale = servings.value / recipe.value.servings
-  return recipe.value.ingredients.map(ing => ({
-    ...ing,
-    scaledAmount: (ing.amount * scale).toFixed(ing.amount < 1 ? 2 : 0)
-  }))
+  return recipe.value.ingredients.map((ing) => {
+    const preferredUnitId = preferredUnitByIngredient.value.get(ing.ingredientTypeId)
+    let displayUnitId = ing.unitId
+    let baseAmount = ing.amount
+    if (preferredUnitId && preferredUnitId !== ing.unitId) {
+      const converted = convertAmount(ing.amount, ing.unitId, preferredUnitId, ing.ingredientTypeId)
+      if (converted !== null) {
+        baseAmount = converted
+        displayUnitId = preferredUnitId
+      }
+    }
+    return {
+      ...ing,
+      displayUnitId,
+      scaledAmount: (baseAmount * scale).toFixed(baseAmount < 1 ? 2 : 0)
+    }
+  })
 })
 
 // Week plan integration
@@ -1024,9 +991,10 @@ async function handleRemoveFromPlan(entryId: string) {
                   <div>
                     <label class="mb-1 block text-[11px] font-semibold text-slate-500">Enhet</label>
                     <USelect
-                      v-model="ing.unitId"
+                      :model-value="ing.unitId"
                       :items="units?.map((u: Unit) => ({ label: u.shortName, value: u.id })) || []"
                       aria-label="Enhet"
+                      @update:model-value="onEditUnitChange(ing, $event)"
                     />
                   </div>
                   <div class="flex justify-end">
@@ -1112,18 +1080,18 @@ async function handleRemoveFromPlan(entryId: string) {
                     {{ ing.scaledAmount }}
                   </span>
                   <button
-                    v-if="getAvailableUnits(ing.ingredientTypeId).length > 1"
+                    v-if="getAvailableUnits(ing.ingredientTypeId, ing.displayUnitId).length > 1"
                     class="cursor-pointer rounded px-1 py-0.5 text-sm font-medium text-emerald-600 hover:bg-emerald-50 hover:text-emerald-800"
-                    :title="'Klicka för att byta enhet'"
-                    @click="cycleUnit(ing, index)"
+                    :title="'Klicka för att byta visningsenhet (gäller bara dig)'"
+                    @click="cycleUnit(ing)"
                   >
-                    {{ getUnitLabel(ing.unitId) }}
+                    {{ getUnitLabel(ing.displayUnitId) }}
                   </button>
                   <span
                     v-else
                     class="px-1 text-sm text-gray-500"
                   >
-                    {{ getUnitLabel(ing.unitId) }}
+                    {{ getUnitLabel(ing.displayUnitId) }}
                   </span>
                 </div>
               </li>

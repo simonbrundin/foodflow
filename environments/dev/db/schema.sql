@@ -140,6 +140,20 @@ CREATE TABLE IF NOT EXISTS user_product_mappings (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+-- Personliga visningsenheter: en användares eget val av visningsenhet per
+-- ingrediens (t.ex. vetemjöl i dl istället för gram). Receptets lagrade
+-- mängd/enhet ändras inte; preferensen används bara vid visning och faller
+-- tillbaka på ingredient_types.default_unit_id.
+CREATE TABLE IF NOT EXISTS user_ingredient_units (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id TEXT NOT NULL,
+    ingredient_type_id UUID NOT NULL REFERENCES ingredient_types(id) ON DELETE CASCADE,
+    unit_id TEXT NOT NULL REFERENCES units(id),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE (user_id, ingredient_type_id)
+);
+
 -- Butikskonton: varje användares egen inloggning mot en butikskedja
 -- (t.ex. Willys). Lösenordet lagras AES-256-GCM-krypterat av
 -- server/utils/store-credentials.ts, aldrig i klartext. En rad per

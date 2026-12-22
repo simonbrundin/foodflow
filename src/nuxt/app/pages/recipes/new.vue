@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IngredientType, RecipeDifficulty, Unit } from '~/types'
+import type { IngredientType, RecipeDifficulty, Unit, UserIngredientUnitPreference } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
 
 definePageMeta({
@@ -17,6 +17,13 @@ const { data: ingredientTypes } = await useFetch<IngredientType[]>('/api/ingredi
 const { data: units } = await useFetch<Unit[]>('/api/units', {
   default: () => []
 })
+const { data: unitPreferences } = await useFetch<UserIngredientUnitPreference[]>(
+  '/api/user-ingredient-units',
+  { default: () => [] }
+)
+const preferredUnitByIngredient = computed(() => new Map(
+  (unitPreferences.value || []).map(pref => [pref.ingredientTypeId, pref.unitId])
+))
 
 interface IngredientDraft {
   ingredientTypeId: string
@@ -59,6 +66,9 @@ const difficultyOptions = [
 ]
 
 function defaultUnitForIngredient(ingredientTypeId: string): string {
+  const preferred = preferredUnitByIngredient.value.get(ingredientTypeId)
+  if (preferred && units.value?.some(unit => unit.id === preferred)) return preferred
+
   const defaultUnitId = ingredientTypes.value?.find(type => type.id === ingredientTypeId)?.defaultUnitId
   if (defaultUnitId && units.value?.some(unit => unit.id === defaultUnitId)) {
     return defaultUnitId
