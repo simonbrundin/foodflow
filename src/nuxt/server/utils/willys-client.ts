@@ -140,7 +140,7 @@ export class WillysClient {
     const body = await response.json().catch(() => null) as LoginResponse | null
     if (!response.ok || body?.login_successful !== 'true') {
       throw new WillysApiError(
-        'Willys avvisade inloggningen – kontrollera WILLYS_USERNAME/WILLYS_PASSWORD',
+        'Willys avvisade inloggningen – kontrollera användarnamn och lösenord',
         response.ok ? 401 : response.status
       )
     }

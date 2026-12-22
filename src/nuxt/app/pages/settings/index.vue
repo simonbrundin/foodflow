@@ -5,6 +5,7 @@ import { getErrorMessage } from '~/utils/errors'
 const tabs = [
   { label: 'Allmänt', to: '/settings', icon: 'i-lucide-settings' },
   { label: 'Butiker', to: '/settings/stores', icon: 'i-lucide-store' },
+  { label: 'Anslutningar', to: '/settings/connections', icon: 'i-lucide-plug' },
   { label: 'Mappningar', to: '/settings/mappings', icon: 'i-lucide-link' },
   { label: 'Ingredienser', to: '/settings/ingredients', icon: 'i-lucide-carrot' }
 ]

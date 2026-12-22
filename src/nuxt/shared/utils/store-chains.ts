@@ -25,3 +25,10 @@ export function findStoreChain(chainId: string): StoreChainDefinition | undefine
 export function isValidStoreChain(chainId: string): chainId is StoreChainId {
   return STORE_CHAINS.some(chain => chain.id === chainId)
 }
+
+/** Butikskedjor som stöder per-användar kontokoppling (inloggning mot butiken). */
+export const ACCOUNT_CONNECTABLE_CHAIN_IDS: StoreChainId[] = ['willys']
+
+export function isAccountConnectableChain(chainId: string): chainId is StoreChainId {
+  return ACCOUNT_CONNECTABLE_CHAIN_IDS.includes(chainId as StoreChainId)
+}

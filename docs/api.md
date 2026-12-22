@@ -95,6 +95,15 @@ Nitro-servern. Externt nås de via `https://foodflow.simonbrundin.com/api`
 | `GET` | `/api/store-chains` | Lista butikskedjor (ICA, Willys, Coop m.fl.). |
 | `GET` | `/api/store-chains/:chainId` | Hämta kedjekonfiguration. |
 
+## Butikskonton (per användare)
+
+| Metod | Endpoint | Beskrivning |
+|---|---|---|
+| `GET` | `/api/store-accounts` | Lista inloggad användares kopplade butikskonton (utan hemligheter). |
+| `PUT` | `/api/store-accounts/:chainId` | Spara/uppdatera koppling `{ username, password }`; kedjan måste stödja kontokoppling (Willys). |
+| `DELETE` | `/api/store-accounts/:chainId` | Ta bort kopplingen. |
+| `POST` | `/api/store-accounts/:chainId/test` | Verifiera kopplingen genom inloggning mot butiken; uppdaterar `lastVerifiedAt`. |
+
 ## Produktmappningar
 
 | Metod | Endpoint | Beskrivning |

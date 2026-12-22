@@ -1,5 +1,8 @@
 import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { query, queryOne } from '~/server/utils/db'
+import { requireSessionUser } from '~/server/utils/authz'
+import { getUserStoreAccountCredentials, markUserStoreAccountVerified } from '~/server/utils/store-accounts'
+import { resolveWillysCredentials } from '~/server/utils/store-credentials'
 import { WillysApiError, WillysClient } from '~/server/utils/willys-client'
 import { planWillysCart } from '#shared/utils/willys-cart'
 
@@ -90,18 +93,23 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const username = process.env.WILLYS_USERNAME
-  const password = process.env.WILLYS_PASSWORD
-  if (!username || !password) {
+  const user = await requireSessionUser(event)
+  const userAccount = await getUserStoreAccountCredentials(user.id, 'willys')
+  const resolved = resolveWillysCredentials(userAccount, process.env, process.env.NODE_ENV === 'development')
+  if (!resolved) {
     throw createError({
-      statusCode: 500,
-      message: 'Willys-inloggning är inte konfigurerad (WILLYS_USERNAME/WILLYS_PASSWORD saknas)'
+      statusCode: 400,
+      message: 'Inget Willys-konto är kopplat till din användare. Anslut ditt Willys-konto under Inställningar → Anslutningar.'
     })
   }
+  const { credentials, source } = resolved
 
   const client = new WillysClient()
   try {
-    await client.login(username, password)
+    await client.login(credentials.username, credentials.password)
+    if (source === 'user') {
+      await markUserStoreAccountVerified(user.id, 'willys')
+    }
     const current = await client.getCart()
 
     const currentQuantities = new Map<string, number>()

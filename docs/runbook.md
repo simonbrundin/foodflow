@@ -93,7 +93,7 @@ Flux med `sops-age`). Klartext ligger i 1Password.
 
 | Secret | Innehåll (namn) |
 |---|---|
-| `foodflow-app-secrets` | `NUXT_OAUTH_ZITADEL_CLIENT_ID`, `NUXT_OAUTH_ZITADEL_DOMAIN`, `NUXT_OAUTH_ZITADEL_REDIRECT_URL`, `APP_URL`, `PGDATABASE`, `PGUSER`, `NUXT_SESSION_PASSWORD`, `WILLYS_USERNAME`, `WILLYS_PASSWORD` |
+| `foodflow-app-secrets` | `NUXT_OAUTH_ZITADEL_CLIENT_ID`, `NUXT_OAUTH_ZITADEL_DOMAIN`, `NUXT_OAUTH_ZITADEL_REDIRECT_URL`, `APP_URL`, `PGDATABASE`, `PGUSER`, `NUXT_SESSION_PASSWORD`, `WILLYS_USERNAME`, `WILLYS_PASSWORD` (endast dev-fallback, används inte i produktion) |
 | `foodflow-db-backup` | `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY` för R2-backupen |
 
 Dekrypt: `sops --decrypt environments/production/secrets/<fil>.enc.yaml`.
@@ -116,11 +116,14 @@ Dekrypt: `sops --decrypt environments/production/secrets/<fil>.enc.yaml`.
   `foodflow-api-route` (prefix `/api` -> `rust-api-service:8080`).
 - **OIDC-inloggning:** client-id/secret och redirect-URL ligger i
   `foodflow-app-secrets`, inte i manifesten.
-- **"Lägg i Willys varukorg" ger 502:** `WILLYS_USERNAME`/`WILLYS_PASSWORD`
-  ligger i `foodflow-app-secrets` och injiceras i både `nuxtEnv` och `env` i
-  `app.yaml`. 502 betyder att Willys avvisat inloggningen eller att deras
-  API ändrats; flödet är ren HTTP (ingen webbläsare) och lägger aldrig order –
-  användaren skickas till willys.se/varukorg och betalar själv.
+- **"Lägg i Willys varukorg" ger 400/502:** 400 ("Inget Willys-konto är
+  kopplat") betyder att den inloggade användaren inte anslutit sitt
+  Willys-konto under Inställningar → Anslutningar (`user_store_accounts`,
+  lösenord AES-256-GCM-krypterat med nyckel från `STORE_CREDENTIALS_KEY`
+  eller `NUXT_SESSION_PASSWORD`). 502 betyder att Willys avvisat inloggningen
+  eller att deras API ändrats; flödet är ren HTTP (ingen webbläsare) och
+  lägger aldrig order – användaren skickas till willys.se/varukorg och
+  betalar själv.
 - **GitOps-drift:** `flux get kustomization foodflow --context admin@cluster1`
   visar senaste revision och om någon resurs avvisats.
 

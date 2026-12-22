@@ -59,12 +59,19 @@ Cookies som behövs: `JSESSIONID`, `axfoodRememberMe`, `__Host-csrf-token`,
 - Styckförpackning mot vikt/volym → `null` och rapport som fel; inget skrivs
   till Willys innan alla rader validerats.
 
-### Hemligheter
+### Butikskonton
 
-`WILLYS_USERNAME` och `WILLYS_PASSWORD` ligger i den SOPS-krypterade
-`environments/production/secrets/foodflow-app-secrets.enc.yaml` och injiceras
-i både `nuxtEnv` och `env` i `environments/production/app.yaml` (API-sloten
-serverar `/api`). Lokalt sätts de som miljövariabler.
+Varje användare kopplar sitt eget Willys-konto under Inställningar →
+Anslutningar (`/settings/connections`); se
+[user-store-accounts](user-store-accounts.md). Kontouppgifterna lagras
+krypterat i `user_store_accounts` och `POST /api/cart/:id/willys` använder
+den inloggade användarens konto.
+
+`WILLYS_USERNAME` och `WILLYS_PASSWORD` i den SOPS-krypterade
+`environments/production/secrets/foodflow-app-secrets.enc.yaml` (injicerade
+i både `nuxtEnv` och `env` i `environments/production/app.yaml`) finns kvar
+men används bara som fallback i utvecklingsläge – i produktion ignoreras de
+så att användare aldrig delar konto.
 
 Fälla vid uppslagning: `op item get ... --fields password` **utan**
 `--reveal` returnerar en hjälptext, inte lösenordet. Använd

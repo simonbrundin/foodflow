@@ -140,6 +140,21 @@ CREATE TABLE IF NOT EXISTS user_product_mappings (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+-- Butikskonton: varje användares egen inloggning mot en butikskedja
+-- (t.ex. Willys). Lösenordet lagras AES-256-GCM-krypterat av
+-- server/utils/store-credentials.ts, aldrig i klartext. En rad per
+-- användare och kedja.
+CREATE TABLE IF NOT EXISTS user_store_accounts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id TEXT NOT NULL,
+    chain_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    secret_encrypted TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    last_verified_at TIMESTAMP WITH TIME ZONE
+);
+
 CREATE TABLE IF NOT EXISTS week_plans (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
@@ -215,6 +230,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_product_mappings_unique ON product_mapping
 CREATE UNIQUE INDEX IF NOT EXISTS idx_user_product_mappings_unique ON user_product_mappings(user_id, ingredient_type_id, store_id, store_product_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_product_mappings_one_default ON product_mappings(ingredient_type_id, store_id) WHERE is_default;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_user_product_mappings_one_default ON user_product_mappings(user_id, ingredient_type_id, store_id) WHERE is_default;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_user_store_accounts_user_chain ON user_store_accounts(user_id, chain_id);
 CREATE INDEX IF NOT EXISTS idx_ingredient_conversions_ingredient ON ingredient_conversions(ingredient_type_id);
 CREATE INDEX IF NOT EXISTS idx_week_plan_recipes_position ON week_plan_recipes(week_plan_id, day_of_week, meal_type, position);
 CREATE INDEX IF NOT EXISTS idx_week_plan_recipes_leftover_source ON week_plan_recipes(leftover_source_id);
