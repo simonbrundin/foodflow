@@ -108,6 +108,7 @@ export function mapStoreProduct(row: Record<string, unknown>): StoreProduct {
   return {
     id: String(row.id),
     storeId: String(row.store_id),
+    externalId: row.external_id ? String(row.external_id) : undefined,
     storeName: row.store_name ? String(row.store_name) : undefined,
     name: String(row.name),
     brand: row.brand ? String(row.brand) : undefined,

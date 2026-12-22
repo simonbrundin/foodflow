@@ -1,3 +1,5 @@
+import { packagesNeeded, parsePackageSize } from './package-count'
+
 /**
  * Prissättning av ingredienser och varukorgsrader. Ligger i shared så att
  * både servern (varukorgsgenerering) och klienten (preview-summa) räknar
@@ -6,6 +8,7 @@
 export interface PricedProduct {
   id: string
   storeId: string
+  externalId?: string
   name: string
   brand?: string
   unit: string
@@ -56,18 +59,39 @@ export function calculateIngredientPrice(
 }
 
 /**
- * Pris för en varukorgsrad, beräknat på samma sätt som i varukorgs-
- * genereringen. Klientens eventuella pris får aldrig styra totalsumman.
+ * Pris för en varukorgsrad. Butiken säljer bara hela förpackningar, så raden
+ * prissätts som antal hela förpackningar × förpackningspriset - det är samma
+ * belopp som Willys-varukorgen visar efter att produkterna lagts till.
+ * Fallback till proportionellt ingredienspris (per kg/liter) när
+ * förpackningsstorleken inte kan tolkas, t.ex. lösvikt (kr/kg).
+ * Klientens eventuella pris får aldrig styra totalsumman.
  */
 export function calculateCartItemPricing(
   quantity: number,
   unit: string,
   product: PricedProduct
 ): { pricePerUnit: number, totalPrice: number } {
-  const totalPrice = roundPrice(calculateIngredientPrice(quantity, unit, product))
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    return { pricePerUnit: 0, totalPrice: 0 }
+  }
+
+  const packages = packagesNeeded(quantity, unit, product.unit)
+  const isWeighedLoose = Boolean(product.externalId?.endsWith('_KG'))
+  const pieceSize = isWeighedLoose ? parsePackageSize(product.unit) : null
+
+  let totalPrice: number
+  if (packages === null) {
+    totalPrice = roundPrice(calculateIngredientPrice(quantity, unit, product))
+  } else if (pieceSize?.kind === 'weight') {
+    // Lösvikt (Willys _KG): priset är per kg och varje "förpackning" är en
+    // bit med ungefärlig vikt ur produktens unit (t.ex. "ca: 175g").
+    totalPrice = roundPrice(packages * (pieceSize.amount / 1000) * product.pricePerKg)
+  } else {
+    totalPrice = roundPrice(packages * product.price)
+  }
 
   return {
-    pricePerUnit: quantity > 0 ? totalPrice / quantity : 0,
+    pricePerUnit: totalPrice / quantity,
     totalPrice
   }
 }

@@ -20,6 +20,7 @@ interface StoreProductRow {
   price: number
   unit: string
   price_per_kg: number
+  external_id: string | null
 }
 
 interface IngredientTypeRow {
@@ -40,7 +41,7 @@ export default defineEventHandler(async (event) => {
 
   // Get product
   const product = await queryOne<StoreProductRow>(
-    'SELECT name, brand, price, unit, price_per_kg FROM store_products WHERE id = $1',
+    'SELECT name, brand, price, unit, price_per_kg, external_id FROM store_products WHERE id = $1',
     [storeProductId]
   )
 
@@ -55,6 +56,7 @@ export default defineEventHandler(async (event) => {
   const { pricePerUnit, totalPrice } = calculateCartItemPricing(quantity, cartUnit, {
     id: storeProductId,
     storeId,
+    externalId: product.external_id ?? undefined,
     name: product.name,
     price: Number(product.price),
     unit: product.unit,

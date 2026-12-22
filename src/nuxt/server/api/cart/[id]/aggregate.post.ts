@@ -14,6 +14,7 @@ interface CartItemAggregateRow {
   price: number
   product_unit: string
   price_per_kg: number
+  external_id: string | null
 }
 
 export default defineEventHandler(async (event) => {
@@ -37,7 +38,7 @@ export default defineEventHandler(async (event) => {
     const itemsResult = await client.query<CartItemAggregateRow>(
       `SELECT sci.id, sci.store_product_id, sci.ingredient_type_id,
               sci.quantity, sci.unit, sp.store_id, sp.name, sp.price,
-              sp.unit as product_unit, sp.price_per_kg
+              sp.unit as product_unit, sp.price_per_kg, sp.external_id
        FROM shopping_cart_items sci
        JOIN store_products sp ON sp.id = sci.store_product_id
        WHERE sci.cart_id = $1
@@ -64,6 +65,7 @@ export default defineEventHandler(async (event) => {
       const { pricePerUnit, totalPrice } = calculateCartItemPricing(plan.quantity, plan.unit, {
         id: first.store_product_id,
         storeId: first.store_id,
+        externalId: first.external_id ?? undefined,
         name: first.name,
         price: Number(first.price),
         unit: first.product_unit,

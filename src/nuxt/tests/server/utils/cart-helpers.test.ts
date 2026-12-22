@@ -91,22 +91,51 @@ describe('calculateIngredientPrice', () => {
 // ---------------------------------------------------------------------------
 
 describe('calculateCartItemPricing', () => {
-  it('prices pieces from the package size, not from price per gram', () => {
-    // ICA Ägg 10-pack: 42.90 kr för 10 st
+  it('prices whole packages so the total matches the store cart', () => {
+    // ICA Ägg 10-pack: 42.90 kr för 10 st, 4 st kräver 1 hel förpackning
     const product = makeProduct({ price: 42.9, unit: '10st', pricePerKg: 85.8 })
     const { pricePerUnit, totalPrice } = calculateCartItemPricing(4, 'st', product)
 
-    expect(totalPrice).toBeCloseTo(17.16, 2)
-    expect(pricePerUnit).toBeCloseTo(4.29, 2)
+    expect(totalPrice).toBeCloseTo(42.9, 2)
+    expect(pricePerUnit).toBeCloseTo(10.725, 3)
   })
 
-  it('prices weight from price per kg', () => {
-    // Garant Pasta 400g: 49.75 kr/kg → 400 g = 19.90 kr
+  it('rounds up to whole packages', () => {
+    // 2.5 dl mot en 215g-förpackning ger 2 förpackningar
+    const product = makeProduct({ price: 24.51, unit: '215g', pricePerKg: 114 })
+    const { totalPrice } = calculateCartItemPricing(2.5, 'dl', product)
+
+    expect(totalPrice).toBeCloseTo(49.02, 2)
+  })
+
+  it('prices a single matching package', () => {
+    // Garant Pasta 400g: 19.90 kr för hela förpackningen
     const product = makeProduct({ price: 19.9, unit: '400g', pricePerKg: 49.75 })
     const { pricePerUnit, totalPrice } = calculateCartItemPricing(400, 'g', product)
 
     expect(totalPrice).toBeCloseTo(19.9, 2)
     expect(pricePerUnit).toBeCloseTo(0.04975, 5)
+  })
+
+  it('falls back to proportional price for loose weight (kr/kg)', () => {
+    // Lösvikt: 500 g à 100 kr/kg = 50 kr (ingen fast förpackningsstorlek)
+    const product = makeProduct({ price: 100, unit: 'kr/kg', pricePerKg: 100 })
+    const { totalPrice } = calculateCartItemPricing(500, 'g', product)
+
+    expect(totalPrice).toBeCloseTo(50, 2)
+  })
+
+  it('prices Willys loose weight (_KG) by piece weight × price per kg', () => {
+    // Lök Gul Klass 1: 10,90 kr/kg, ca 175 g per bit och 6,25 st → 1 bit
+    const product = makeProduct({
+      externalId: '100269139_KG',
+      price: 10.9,
+      pricePerKg: 10.9,
+      unit: 'ca: 175g'
+    })
+    const { totalPrice } = calculateCartItemPricing(6.25, 'st', product)
+
+    expect(totalPrice).toBeCloseTo(1.91, 2)
   })
 
   it('handles zero quantity without dividing by zero', () => {

@@ -1,4 +1,5 @@
 import { execute, query, queryOne } from './db'
+import { calculateCartItemPricing, roundPrice } from '#shared/utils/pricing'
 import { mapShoppingCart, mapShoppingCartItem } from './mappers'
 import { loadUnitConversionData } from './unit-conversions'
 import type { ShoppingCart } from '#shared/types'
@@ -53,6 +54,7 @@ export async function aggregateWeekPlanIngredients(
 export interface MappedStoreProduct {
   id: string
   storeId: string
+  externalId?: string
   name: string
   brand?: string
   category?: string
@@ -130,6 +132,7 @@ export async function getStoreProducts(storeId: string): Promise<MappedStoreProd
     return {
       id: String(row.id),
       storeId: String(row.store_id),
+      externalId: row.external_id ? String(row.external_id) : undefined,
       name: String(row.name),
       brand: row.brand ? String(row.brand) : undefined,
       category: row.category ? String(row.category) : undefined,
@@ -182,7 +185,8 @@ export async function getCartById(cartId: string): Promise<ShoppingCart | null> 
   const items = await query(`
     SELECT sci.*, it.name as ingredient_type_name,
            sp.name as store_product_name, sp.brand, sp.image_url,
-           sp.external_id, sp.unit as product_unit
+           sp.external_id, sp.unit as product_unit,
+           sp.price as product_price, sp.price_per_kg
     FROM shopping_cart_items sci
     LEFT JOIN ingredient_types it ON sci.ingredient_type_id = it.id
     LEFT JOIN store_products sp ON sci.store_product_id = sp.id
@@ -192,6 +196,27 @@ export async function getCartById(cartId: string): Promise<ShoppingCart | null> 
 
   const mappedCart = mapShoppingCart(cart)
   mappedCart.storeName = store?.name
-  mappedCart.items = items.map(item => mapShoppingCartItem(item as Record<string, unknown>))
+  mappedCart.items = items.map((row) => {
+    const record = row as Record<string, unknown>
+    const item = mapShoppingCartItem(record)
+    const productPrice = Number(record.product_price)
+    if (record.product_price !== null && record.product_price !== undefined && Number.isFinite(productPrice)) {
+      const { pricePerUnit, totalPrice } = calculateCartItemPricing(item.quantity, item.unit, {
+        id: item.storeProductId,
+        storeId: mappedCart.storeId,
+        externalId: item.externalId,
+        name: item.storeProductName,
+        brand: item.brand,
+        unit: item.productUnit ?? '',
+        price: productPrice,
+        pricePerKg: Number(record.price_per_kg ?? 0),
+        inStock: true
+      })
+      item.pricePerUnit = pricePerUnit
+      item.totalPrice = totalPrice
+    }
+    return item
+  })
+  mappedCart.totalPrice = roundPrice(mappedCart.items.reduce((sum, item) => sum + item.totalPrice, 0))
   return mappedCart
 }

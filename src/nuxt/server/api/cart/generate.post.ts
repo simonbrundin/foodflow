@@ -1,7 +1,7 @@
 import { query, queryOne } from '~/server/utils/db'
 import { getIngredientTypes, getStoreMappings, getStoreProducts, type MappedStoreProduct } from '~/server/utils/cart-helpers'
 import { getOptionalSessionUser } from '~/server/utils/authz'
-import { calculateIngredientPrice } from '#shared/utils/pricing'
+import { calculateCartItemPricing } from '#shared/utils/pricing'
 import {
   aggregateIngredients,
   type AggregatedIngredient,
@@ -209,12 +209,13 @@ function buildCartResponse(
       const product = products.find(p => p.id === mapping.store_product_id)
 
       if (product) {
-        const total = calculateIngredientPrice(
+        const { totalPrice: roundedTotal } = calculateCartItemPricing(
           amount,
           unit,
           {
             id: product.id,
             storeId: product.storeId,
+            externalId: product.externalId,
             name: product.name,
             brand: product.brand,
             unit: product.unit,
@@ -223,8 +224,6 @@ function buildCartResponse(
             inStock: true
           }
         )
-
-        const roundedTotal = Math.round(total * 100) / 100
 
         mappedIngredients.push({
           ingredientTypeId,

@@ -51,8 +51,8 @@ describe('estimateSelectedProductsPrice', () => {
       'ing-2': { selectedProduct: makeProduct({ id: 'prod-2', price: 20, unit: '1L', pricePerKg: 100 }) }
     }, 'store-1')
 
-    // 4 av 10-pack för 42,90 = 17,16 kr; 2 dl till 100 kr/kg = 20 kr
-    expect(price).toBeCloseTo(37.16, 2)
+    // 4 st kräver 1 hel 10-pack = 42,90 kr; 2 dl kräver 1 hel 1L = 20 kr
+    expect(price).toBeCloseTo(62.9, 2)
   })
 
   it('ignores unmapped ingredients without a selection', () => {
@@ -60,6 +60,6 @@ describe('estimateSelectedProductsPrice', () => {
       'ing-1': { selectedProduct: makeProduct() }
     }, 'store-1')
 
-    expect(price).toBeCloseTo(17.16, 2)
+    expect(price).toBeCloseTo(42.9, 2)
   })
 })
