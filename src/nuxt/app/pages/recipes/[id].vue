@@ -359,13 +359,27 @@ const ingredientSelectItems = computed(() =>
   }))
 )
 
+function defaultUnitForIngredient(ingredientTypeId: string): string {
+  const defaultUnitId = ingredientTypes.value?.find(type => type.id === ingredientTypeId)?.defaultUnitId
+  if (defaultUnitId && units.value?.some(unit => unit.id === defaultUnitId)) {
+    return defaultUnitId
+  }
+  return units.value?.some(unit => unit.id === 'g') ? 'g' : units.value?.[0]?.id || 'st'
+}
+
+function onIngredientTypeChange(ing: RecipeIngredient, ingredientTypeId: unknown) {
+  if (typeof ingredientTypeId !== 'string') return
+  ing.ingredientTypeId = ingredientTypeId
+  ing.unitId = defaultUnitForIngredient(ingredientTypeId)
+}
+
 function addIngredient() {
   editedRecipe.value.ingredients.push({
     id: `temp_${Date.now()}`,
     recipeId: id,
     ingredientTypeId: '',
     amount: 0,
-    unitId: 'st'
+    unitId: defaultUnitForIngredient('')
   })
 }
 
@@ -1034,7 +1048,7 @@ async function handleRemoveFromPlan(entryId: string) {
                 <div class="mt-3">
                   <label class="mb-1 block text-[11px] font-semibold text-slate-500">Ingrediens</label>
                   <USelectMenu
-                    v-model="ing.ingredientTypeId"
+                    :model-value="ing.ingredientTypeId"
                     :items="ingredientSelectItems"
                     value-key="value"
                     :search-input="{ placeholder: 'Sök ingrediens...' }"
@@ -1042,6 +1056,7 @@ async function handleRemoveFromPlan(entryId: string) {
                     placeholder="Välj ingrediens"
                     class="w-full"
                     aria-label="Ingrediens"
+                    @update:model-value="onIngredientTypeChange(ing, $event)"
                   />
                 </div>
                 <div class="mt-3">

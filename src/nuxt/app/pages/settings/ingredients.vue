@@ -16,13 +16,14 @@ const search = ref('')
 const showRenameModal = ref(false)
 const editingIngredient = ref<IngredientType | null>(null)
 const editName = ref('')
+const editUnitId = ref('g')
 const isSaving = ref(false)
 const modalError = ref('')
 const actionMessage = ref('')
 const actionError = ref('')
 
 const showCreateModal = ref(false)
-const newIngredient = ref({ name: '', category: 'övrigt', defaultUnitId: 'st' })
+const newIngredient = ref({ name: '', category: 'övrigt', defaultUnitId: 'g' })
 const createError = ref('')
 const isCreating = ref(false)
 const deletingId = ref<string | null>(null)
@@ -41,7 +42,7 @@ function openCreate() {
   actionMessage.value = ''
   actionError.value = ''
   createError.value = ''
-  newIngredient.value = { name: '', category: 'övrigt', defaultUnitId: 'st' }
+  newIngredient.value = { name: '', category: 'övrigt', defaultUnitId: 'g' }
   showCreateModal.value = true
 }
 
@@ -101,11 +102,16 @@ async function removeIngredient(ingredient: IngredientType) {
   }
 }
 
+function getUnitShortName(unitId: string): string {
+  return units.value?.find(unit => unit.id === unitId)?.shortName || unitId
+}
+
 function openRename(ingredient: IngredientType) {
   actionMessage.value = ''
   actionError.value = ''
   editingIngredient.value = ingredient
   editName.value = ingredient.name
+  editUnitId.value = ingredient.defaultUnitId || 'g'
   modalError.value = ''
   showRenameModal.value = true
 }
@@ -114,6 +120,7 @@ function closeRename() {
   showRenameModal.value = false
   editingIngredient.value = null
   editName.value = ''
+  editUnitId.value = 'g'
   modalError.value = ''
 }
 
@@ -126,7 +133,7 @@ async function saveRename() {
     modalError.value = 'Ange ett namn'
     return
   }
-  if (name === ingredient.name) {
+  if (name === ingredient.name && editUnitId.value === ingredient.defaultUnitId) {
     closeRename()
     return
   }
@@ -136,13 +143,13 @@ async function saveRename() {
   try {
     const updated = await $fetch<IngredientType>(`/api/ingredient-types/${ingredient.id}`, {
       method: 'PUT',
-      body: { name }
+      body: { name, defaultUnitId: editUnitId.value }
     })
     await refreshIngredients()
     closeRename()
-    actionMessage.value = `Ingrediensen heter nu ${updated.name}`
+    actionMessage.value = `Ingrediensen ${updated.name} uppdaterad`
   } catch (caughtError: unknown) {
-    modalError.value = getErrorMessage(caughtError, 'Kunde inte byta namn på ingrediensen')
+    modalError.value = getErrorMessage(caughtError, 'Kunde inte uppdatera ingrediensen')
   } finally {
     isSaving.value = false
   }
@@ -160,7 +167,7 @@ async function saveRename() {
           Ingredienser
         </h1>
         <p class="mt-1 text-sm text-gray-500">
-          Lägg till, byt namn på eller ta bort ingredienser. Ändringar slår igenom på recept, mappningar och inköpslistor.
+          Lägg till, redigera standardenhet eller ta bort ingredienser. Ändringar slår igenom på recept, mappningar och inköpslistor.
         </p>
       </div>
       <UButton
@@ -231,7 +238,7 @@ async function saveRename() {
               {{ ingredient.name }}
             </p>
             <p class="text-xs text-gray-500">
-              {{ ingredient.category }}
+              {{ ingredient.category }} · standardenhet: {{ getUnitShortName(ingredient.defaultUnitId) }}
             </p>
           </div>
           <div class="flex items-center gap-2">
@@ -241,7 +248,7 @@ async function saveRename() {
               icon="i-lucide-pencil"
               @click="openRename(ingredient)"
             >
-              Byt namn
+              Redigera
             </UButton>
             <UButton
               size="xs"
@@ -260,19 +267,28 @@ async function saveRename() {
 
     <UModal
       v-model:open="showRenameModal"
-      title="Byt namn på ingrediens"
+      title="Redigera ingrediens"
       size="md"
     >
       <template #body>
         <div class="space-y-3">
           <div>
-            <label class="mb-1 block text-sm font-medium text-gray-700">Nytt namn</label>
+            <label class="mb-1 block text-sm font-medium text-gray-700">Namn</label>
             <UInput
               v-model="editName"
               :placeholder="editingIngredient?.name"
               class="w-full"
               autofocus
               @keydown.enter="saveRename"
+            />
+          </div>
+          <div>
+            <label class="mb-1 block text-sm font-medium text-gray-700">Standardenhet</label>
+            <USelect
+              v-model="editUnitId"
+              :items="unitOptions"
+              placeholder="Välj enhet"
+              class="w-full"
             />
           </div>
           <p
@@ -298,7 +314,7 @@ async function saveRename() {
             :disabled="!editName.trim()"
             @click="saveRename"
           >
-            Spara namn
+            Spara
           </UButton>
         </div>
       </template>

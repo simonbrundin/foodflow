@@ -33,7 +33,7 @@ const form = reactive({
   servings: 4,
   difficulty: 'medium' as RecipeDifficulty,
   ingredients: [
-    { ingredientTypeId: '', amount: 1, unitId: 'st', notes: '' }
+    { ingredientTypeId: '', amount: 1, unitId: defaultUnitForIngredient(''), notes: '' }
   ] as IngredientDraft[],
   instructions: [''] as string[],
   tagsInput: ''
@@ -58,11 +58,25 @@ const difficultyOptions = [
   { label: 'Svår', value: 'hard' }
 ]
 
+function defaultUnitForIngredient(ingredientTypeId: string): string {
+  const defaultUnitId = ingredientTypes.value?.find(type => type.id === ingredientTypeId)?.defaultUnitId
+  if (defaultUnitId && units.value?.some(unit => unit.id === defaultUnitId)) {
+    return defaultUnitId
+  }
+  return units.value?.some(unit => unit.id === 'g') ? 'g' : units.value?.[0]?.id || 'st'
+}
+
+function onIngredientTypeChange(ing: IngredientDraft, ingredientTypeId: unknown) {
+  if (typeof ingredientTypeId !== 'string') return
+  ing.ingredientTypeId = ingredientTypeId
+  ing.unitId = defaultUnitForIngredient(ingredientTypeId)
+}
+
 function addIngredient() {
   form.ingredients.push({
     ingredientTypeId: '',
     amount: 1,
-    unitId: units.value?.[0]?.id || 'st',
+    unitId: defaultUnitForIngredient(''),
     notes: ''
   })
 }
@@ -279,12 +293,13 @@ async function createRecipe() {
           <div class="min-w-0">
             <label class="mb-1 block text-xs font-medium text-gray-500">Ingrediens</label>
             <USelectMenu
-              v-model="ing.ingredientTypeId"
+              :model-value="ing.ingredientTypeId"
               :items="ingredientOptions"
               value-key="value"
               :search-input="{ placeholder: 'Sök ingrediens...' }"
               placeholder="Välj ingrediens"
               class="w-full"
+              @update:model-value="onIngredientTypeChange(ing, $event)"
             />
           </div>
           <div class="min-w-0">

@@ -62,8 +62,7 @@ export async function seedIngredients(): Promise<void> {
       `INSERT INTO ingredient_types (id, name, category, default_unit_id, created_at)
        VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (name) DO UPDATE SET
-         category = EXCLUDED.category,
-         default_unit_id = EXCLUDED.default_unit_id`,
+         category = EXCLUDED.category`,
       [id, ing.name, ing.category, ing.defaultUnitId, now]
     )
   }
