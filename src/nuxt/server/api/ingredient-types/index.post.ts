@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, readBody, setResponseStatus } from 'h3'
 import { queryOne } from '~/server/utils/db'
+import { requireAdmin } from '~/server/utils/authz'
 import { mapIngredientType } from '~/server/utils/mappers'
 import { normalizeIngredientName } from '#shared/utils/ingredient-rename'
 import { isValidIngredientCategory } from '#shared/utils/ingredient-categories'
@@ -12,6 +13,7 @@ interface CreateIngredientBody {
 }
 
 export default defineEventHandler(async (event) => {
+  await requireAdmin(event, 'Endast admin kan ändra ingredienser')
   const body = await readBody<CreateIngredientBody>(event)
 
   const name = normalizeIngredientName(body?.name)

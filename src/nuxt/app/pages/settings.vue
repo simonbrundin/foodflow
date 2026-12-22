@@ -1,13 +1,19 @@
 <script setup lang="ts">
 const route = useRoute()
+const { data: me } = await useFetch<{ isAdmin: boolean }>('/api/auth/me')
 
-const tabs = [
-  { label: 'Allmänt', to: '/settings', icon: 'i-lucide-settings' },
-  { label: 'Butiker', to: '/settings/stores', icon: 'i-lucide-store' },
-  { label: 'Anslutningar', to: '/settings/connections', icon: 'i-lucide-plug' },
-  { label: 'Mappningar', to: '/settings/mappings', icon: 'i-lucide-link' },
-  { label: 'Ingredienser', to: '/settings/ingredients', icon: 'i-lucide-carrot' }
-]
+const tabs = computed(() => {
+  const items = [
+    { label: 'Allmänt', to: '/settings', icon: 'i-lucide-settings' },
+    { label: 'Butiker', to: '/settings/stores', icon: 'i-lucide-store' },
+    { label: 'Anslutningar', to: '/settings/connections', icon: 'i-lucide-plug' },
+    { label: 'Mappningar', to: '/settings/mappings', icon: 'i-lucide-link' }
+  ]
+  if (me.value?.isAdmin) {
+    items.push({ label: 'Ingredienser', to: '/settings/ingredients', icon: 'i-lucide-carrot' })
+  }
+  return items
+})
 </script>
 
 <template>

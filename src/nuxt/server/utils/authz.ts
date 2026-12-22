@@ -55,13 +55,16 @@ export function isAdminUser(event: H3Event, user: SessionIdentity | null): boole
   return adminUserIds.includes(user.id)
 }
 
-export async function requireAdmin(event: H3Event): Promise<SessionIdentity> {
+export async function requireAdmin(
+  event: H3Event,
+  message = 'Endast admin kan ändra delade mappningar'
+): Promise<SessionIdentity> {
   const user = await getOptionalSessionUser(event)
   if (!user) {
     throw createError({ statusCode: 401, message: 'Inloggning krävs' })
   }
   if (!isAdminUser(event, user)) {
-    throw createError({ statusCode: 403, message: 'Endast admin kan ändra delade mappningar' })
+    throw createError({ statusCode: 403, message })
   }
   return user
 }

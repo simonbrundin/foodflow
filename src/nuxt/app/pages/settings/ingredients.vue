@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import type { IngredientType, Unit } from '~/types'
+import type { IngredientType, IngredientConversion, Unit } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
 import { INGREDIENT_CATEGORIES } from '#shared/utils/ingredient-categories'
 
+const { data: me } = await useFetch<{ isAdmin: boolean }>('/api/auth/me')
+const isAdmin = computed(() => me.value?.isAdmin === true)
+if (!isAdmin.value) {
+  await navigateTo('/settings')
+}
+
 const { data: ingredients, refresh: refreshIngredients } = await useFetch<IngredientType[]>('/api/ingredient-types')
 const { data: units } = await useFetch<Unit[]>('/api/units', { default: () => [] })
+const { data: conversions, refresh: refreshConversions } = await useFetch<IngredientConversion[]>('/api/ingredient-conversions', { default: () => [] })
 
 const categoryOptions = INGREDIENT_CATEGORIES.map(category => ({ label: category, value: category }))
 const unitOptions = computed(() => (units.value || []).map(unit => ({
@@ -27,6 +34,32 @@ const newIngredient = ref({ name: '', category: 'övrigt', defaultUnitId: 'g' })
 const createError = ref('')
 const isCreating = ref(false)
 const deletingId = ref<string | null>(null)
+
+const showConversionsModal = ref(false)
+const conversionIngredient = ref<IngredientType | null>(null)
+const newConversion = ref({ unitFrom: 'dl', unitTo: 'g', conversionFactor: 65, notes: '' })
+const conversionError = ref('')
+const conversionMessage = ref('')
+const isAddingConversion = ref(false)
+const deletingConversionId = ref<string | null>(null)
+
+const conversionsByIngredientId = computed(() => {
+  const map = new Map<string, IngredientConversion[]>()
+  for (const conversion of conversions.value || []) {
+    const list = map.get(conversion.ingredientTypeId) ?? []
+    list.push(conversion)
+    map.set(conversion.ingredientTypeId, list)
+  }
+  return map
+})
+
+function getConversionsFor(ingredientId: string): IngredientConversion[] {
+  return conversionsByIngredientId.value.get(ingredientId) ?? []
+}
+
+const conversionsForModal = computed(() =>
+  conversionIngredient.value ? getConversionsFor(conversionIngredient.value.id) : []
+)
 
 const filteredIngredients = computed(() => {
   const query = search.value.trim().toLowerCase()
@@ -154,17 +187,90 @@ async function saveRename() {
     isSaving.value = false
   }
 }
+
+function formatConversionFactor(value: number): string {
+  return String(Math.round(Number(value) * 1000) / 1000).replace('.', ',')
+}
+
+function openConversions(ingredient: IngredientType) {
+  actionMessage.value = ''
+  actionError.value = ''
+  conversionIngredient.value = ingredient
+  newConversion.value = { unitFrom: 'dl', unitTo: 'g', conversionFactor: 65, notes: '' }
+  conversionError.value = ''
+  conversionMessage.value = ''
+  showConversionsModal.value = true
+}
+
+function closeConversions() {
+  showConversionsModal.value = false
+  conversionIngredient.value = null
+  conversionError.value = ''
+  conversionMessage.value = ''
+}
+
+async function addConversion() {
+  const ingredient = conversionIngredient.value
+  if (!ingredient) return
+
+  const factor = Number(newConversion.value.conversionFactor)
+  if (!Number.isFinite(factor) || factor <= 0) {
+    conversionError.value = 'Ange en positiv faktor'
+    return
+  }
+  if (newConversion.value.unitFrom === newConversion.value.unitTo) {
+    conversionError.value = 'Välj två olika enheter'
+    return
+  }
+
+  isAddingConversion.value = true
+  conversionError.value = ''
+  conversionMessage.value = ''
+  try {
+    await $fetch('/api/ingredient-conversions', {
+      method: 'POST',
+      body: {
+        ingredientTypeId: ingredient.id,
+        unitFrom: newConversion.value.unitFrom,
+        unitTo: newConversion.value.unitTo,
+        conversionFactor: factor,
+        notes: newConversion.value.notes.trim() || undefined
+      }
+    })
+    await refreshConversions()
+    conversionMessage.value = `Konvertering tillagd för ${ingredient.name}`
+  } catch (caughtError: unknown) {
+    conversionError.value = getErrorMessage(caughtError, 'Kunde inte lägga till konverteringen')
+  } finally {
+    isAddingConversion.value = false
+  }
+}
+
+async function removeConversion(conversion: IngredientConversion) {
+  deletingConversionId.value = conversion.id
+  conversionError.value = ''
+  conversionMessage.value = ''
+  try {
+    await $fetch(`/api/ingredient-conversions/${conversion.id}`, { method: 'DELETE' })
+    await refreshConversions()
+    conversionMessage.value = 'Konvertering borttagen'
+  } catch (caughtError: unknown) {
+    conversionError.value = getErrorMessage(caughtError, 'Kunde inte ta bort konverteringen')
+  } finally {
+    deletingConversionId.value = null
+  }
+}
 </script>
 
 <template>
-  <div class="space-y-7">
-    <div class="flex flex-wrap items-start justify-between gap-4">
+  <div v-if="isAdmin" class="space-y-7">
+    <div v-if="isAdmin" class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 class="text-2xl font-bold text-gray-900">
           Ingredienser
         </h1>
         <p class="mt-1 text-sm text-gray-500">
-          Lägg till, redigera standardenhet eller ta bort ingredienser. Ändringar slår igenom på recept, mappningar och inköpslistor.
+          Lägg till, redigera standardenhet och vikt-/volymkonverteringar eller ta bort ingredienser. Ändringar slår igenom på recept, mappningar och inköpslistor.
         </p>
       </div>
       <UButton
@@ -237,8 +343,28 @@ async function saveRename() {
             <p class="text-xs text-gray-500">
               {{ ingredient.category }} · standardenhet: {{ getUnitShortName(ingredient.defaultUnitId) }}
             </p>
+            <div v-if="getConversionsFor(ingredient.id).length > 0" class="mt-1 flex flex-wrap gap-1">
+              <span
+                v-for="conversion in getConversionsFor(ingredient.id)"
+                :key="conversion.id"
+                class="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700"
+              >
+                1 {{ getUnitShortName(conversion.unitFrom) }} = {{ formatConversionFactor(conversion.conversionFactor) }} {{ getUnitShortName(conversion.unitTo) }}{{ conversion.notes ? ` (${conversion.notes})` : '' }}
+              </span>
+            </div>
+            <p v-else class="mt-1 text-[11px] text-gray-400">
+              Inga egna konverteringar
+            </p>
           </div>
           <div class="flex items-center gap-2">
+            <UButton
+              size="xs"
+              variant="outline"
+              icon="i-lucide-arrow-left-right"
+              @click="openConversions(ingredient)"
+            >
+              Konverteringar
+            </UButton>
             <UButton
               size="xs"
               variant="outline"
@@ -375,6 +501,97 @@ async function saveRename() {
             @click="createIngredient"
           >
             Skapa
+          </UButton>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal
+      v-model:open="showConversionsModal"
+      :title="conversionIngredient ? `Konverteringar för ${conversionIngredient.name}` : 'Konverteringar'"
+      size="md"
+    >
+      <template #body>
+        <div class="space-y-4">
+          <p class="text-sm text-gray-500">
+            Används när recept räknar om mellan vikt och volym, t.ex. att 1 dl vetemjöl väger 65 g.
+          </p>
+          <div v-if="conversionsForModal.length === 0" class="text-sm text-gray-500">
+            Inga konverteringar är satta för den här ingrediensen.
+          </div>
+          <div v-else class="divide-y divide-gray-200 rounded-lg border">
+            <div
+              v-for="conversion in conversionsForModal"
+              :key="conversion.id"
+              class="flex items-center justify-between gap-3 px-3 py-2"
+            >
+              <span class="text-sm text-gray-900">
+                1 {{ getUnitShortName(conversion.unitFrom) }} = {{ formatConversionFactor(conversion.conversionFactor) }} {{ getUnitShortName(conversion.unitTo) }}
+                <span v-if="conversion.notes" class="text-xs text-gray-500">({{ conversion.notes }})</span>
+              </span>
+              <UButton
+                size="xs"
+                variant="ghost"
+                color="error"
+                icon="i-lucide-trash-2"
+                :loading="deletingConversionId === conversion.id"
+                :aria-label="'Ta bort konvertering'"
+                @click="removeConversion(conversion)"
+              />
+            </div>
+          </div>
+
+          <div class="space-y-3 rounded-lg border border-gray-200 p-3">
+            <p class="text-sm font-medium text-gray-900">
+              Lägg till konvertering
+            </p>
+            <div class="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label class="mb-1 block text-xs font-medium text-gray-700">Från</label>
+                <USelect v-model="newConversion.unitFrom" :items="unitOptions" class="w-full" />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-gray-700">Till</label>
+                <USelect v-model="newConversion.unitTo" :items="unitOptions" class="w-full" />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium text-gray-700">Faktor</label>
+                <UInput v-model.number="newConversion.conversionFactor" type="number" min="0" step="0.1" class="w-full" />
+              </div>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-700">Anteckning (valfritt)</label>
+              <UInput v-model="newConversion.notes" placeholder="t.ex. struken" class="w-full" />
+            </div>
+            <p class="text-xs text-gray-500">
+              Exempel: 1 dl vetemjöl = 65 g betyder Från dl, Till g, Faktor 65.
+            </p>
+            <UAlert
+              v-if="conversionError"
+              color="error"
+              variant="soft"
+              :description="conversionError"
+            />
+            <UAlert
+              v-if="conversionMessage"
+              color="success"
+              variant="soft"
+              :description="conversionMessage"
+            />
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <UButton variant="ghost" @click="closeConversions">
+            Stäng
+          </UButton>
+          <UButton
+            color="primary"
+            :loading="isAddingConversion"
+            @click="addConversion"
+          >
+            Lägg till konvertering
           </UButton>
         </div>
       </template>

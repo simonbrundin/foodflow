@@ -11,6 +11,8 @@ const saveMessage = ref('')
 // Load current settings and stores
 const { data: settings, refresh: refreshSettings } = await useFetch<Record<string, { value: string, masked: boolean }>>('/api/settings')
 const { data: stores } = await useFetch<Store[]>('/api/stores')
+const { data: me } = await useFetch<{ isAdmin: boolean }>('/api/auth/me')
+const isAdmin = computed(() => me.value?.isAdmin === true)
 
 // Standardbutik
 const defaultStoreId = ref(settings.value?.default_store_id?.value || '')
@@ -294,7 +296,7 @@ async function testApiKey() {
               Produktmappningar
             </UButton>
           </NuxtLink>
-          <NuxtLink to="/settings/ingredients">
+          <NuxtLink v-if="isAdmin" to="/settings/ingredients">
             <UButton variant="outline">
               <UIcon
                 name="i-lucide-carrot"

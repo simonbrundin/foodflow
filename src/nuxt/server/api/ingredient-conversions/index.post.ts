@@ -1,7 +1,9 @@
 import { execute, queryOne } from '~/server/utils/db'
+import { requireAdmin } from '~/server/utils/authz'
 import { randomUUID } from 'crypto'
 
 export default defineEventHandler(async (event) => {
+  await requireAdmin(event, 'Endast admin kan ändra konverteringar')
   const body = await readBody(event)
   const { ingredientTypeId, unitFrom, unitTo, conversionFactor, notes } = body
 
@@ -10,6 +12,11 @@ export default defineEventHandler(async (event) => {
       statusCode: 400,
       message: 'ingredientTypeId, unitFrom, unitTo, and conversionFactor are required'
     })
+  }
+
+  const factor = Number(conversionFactor)
+  if (!Number.isFinite(factor) || factor <= 0) {
+    throw createError({ statusCode: 400, message: 'conversionFactor must be a positive number' })
   }
 
   // Validate units
@@ -55,7 +62,7 @@ export default defineEventHandler(async (event) => {
     INSERT INTO ingredient_conversions (
       id, ingredient_type_id, unit_from, unit_to, conversion_factor, notes, created_at
     ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-  `, [id, ingredientTypeId, unitFrom, unitTo, conversionFactor, notes || null, now])
+  `, [id, ingredientTypeId, unitFrom, unitTo, factor, notes || null, now])
 
   return {
     success: true,

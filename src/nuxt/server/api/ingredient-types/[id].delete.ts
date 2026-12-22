@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { execute, queryOne } from '~/server/utils/db'
+import { requireAdmin } from '~/server/utils/authz'
 import { isUuid } from '#shared/utils/ingredient-names'
 
 async function countRows(sql: string, id: string): Promise<number> {
@@ -8,6 +9,7 @@ async function countRows(sql: string, id: string): Promise<number> {
 }
 
 export default defineEventHandler(async (event) => {
+  await requireAdmin(event, 'Endast admin kan ändra ingredienser')
   const id = getRouterParam(event, 'id')
   if (!id) {
     throw createError({ statusCode: 400, message: 'Ingredient ID is required' })

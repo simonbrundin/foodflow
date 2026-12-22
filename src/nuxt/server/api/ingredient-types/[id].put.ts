@@ -1,10 +1,12 @@
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { queryOne } from '~/server/utils/db'
+import { requireAdmin } from '~/server/utils/authz'
 import { mapIngredientType } from '~/server/utils/mappers'
 import { isUuid } from '#shared/utils/ingredient-names'
 import { normalizeIngredientName } from '#shared/utils/ingredient-rename'
 
 export default defineEventHandler(async (event) => {
+  await requireAdmin(event, 'Endast admin kan ändra ingredienser')
   const id = getRouterParam(event, 'id')
   if (!id) {
     throw createError({ statusCode: 400, message: 'Ingredient ID is required' })
