@@ -3,7 +3,7 @@ import {
   aggregateIngredients,
   type RecipeWithScale
 } from '../../../shared/utils/ingredient-aggregate'
-import { collectIngredientUnitIds, convertUnits, type UnitConversionRule, type UnitConversionUnit } from '../../../shared/utils/unit-conversion'
+import { convertUnits, getConvertibleUnitIds, type UnitConversionRule, type UnitConversionUnit } from '../../../shared/utils/unit-conversion'
 
 const UNITS: UnitConversionUnit[] = [
   { id: 'g', type: 'weight', toGramFactor: 1 },
@@ -17,6 +17,13 @@ const UNITS: UnitConversionUnit[] = [
 const CONVERSIONS: UnitConversionRule[] = [
   // 1 dl vetemjöl väger 65 g
   { ingredientTypeId: 'ing-mjol', unitFrom: 'dl', unitTo: 'g', conversionFactor: 65 }
+]
+
+const DETAILED_UNITS: UnitConversionUnit[] = [
+  ...UNITS,
+  { id: 'msk', type: 'volume', toMlFactor: 15 },
+  { id: 'tsk', type: 'volume', toMlFactor: 5 },
+  { id: 'krm', type: 'volume', toMlFactor: 1 }
 ]
 
 describe('convertUnits', () => {
@@ -59,24 +66,24 @@ describe('convertUnits', () => {
   })
 })
 
-describe('collectIngredientUnitIds', () => {
-  it('inkluderar både unitFrom och unitTo för ingrediensens konverteringar', () => {
-    const ids = collectIngredientUnitIds('ing-mjol', UNITS, CONVERSIONS, { defaultUnitId: 'st' })
-    expect(ids).toContain('dl')
-    expect(ids).toContain('g')
+describe('convertUnits via konverteringsgraf', () => {
+  it('härleder msk och tsk till gram via dl→g-regeln', () => {
+    expect(convertUnits(1, 'msk', 'g', 'ing-mjol', DETAILED_UNITS, CONVERSIONS)).toBeCloseTo(9.75, 2)
+    expect(convertUnits(1, 'tsk', 'g', 'ing-mjol', DETAILED_UNITS, CONVERSIONS)).toBeCloseTo(3.25, 2)
+    expect(convertUnits(65, 'g', 'msk', 'ing-mjol', DETAILED_UNITS, CONVERSIONS)).toBeCloseTo(6.6667, 3)
+  })
+})
+
+describe('getConvertibleUnitIds', () => {
+  it('kopplar ihop hela volym- och viktklustret för en ingrediens med dl→g', () => {
+    const ids = getConvertibleUnitIds('ing-mjol', 'dl', UNITS, CONVERSIONS)
+    expect(ids).toEqual(expect.arrayContaining(['dl', 'g', 'kg', 'ml', 'l']))
+    expect(ids).not.toContain('st')
   })
 
-  it('lägger till enheter av samma dimension när inga konverteringar finns', () => {
-    const ids = collectIngredientUnitIds('ing-okand', UNITS, CONVERSIONS, { defaultUnitId: 'g' })
-    expect(ids.sort()).toEqual(['g', 'kg'])
-  })
-
-  it('tar med personliga och aktuella enheter', () => {
-    const ids = collectIngredientUnitIds('ing-okand', UNITS, CONVERSIONS, {
-      defaultUnitId: 'dl',
-      extraUnitIds: ['ml']
-    })
-    expect(ids).toEqual(expect.arrayContaining(['dl', 'ml']))
+  it('kopplar ihop viktenheter generiskt men lämnar st isolerat', () => {
+    expect(getConvertibleUnitIds('ing-okand', 'g', UNITS, CONVERSIONS).sort()).toEqual(['g', 'kg'])
+    expect(getConvertibleUnitIds('ing-okand', 'st', UNITS, CONVERSIONS)).toEqual(['st'])
   })
 })
 

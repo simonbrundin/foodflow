@@ -12,10 +12,78 @@ export interface UnitConversionRule {
   conversionFactor: number
 }
 
+interface UnitEdge {
+  to: string
+  factor: number
+}
+
+function addEdge(
+  graph: Map<string, UnitEdge[]>,
+  from: string,
+  to: string,
+  factor: number,
+  replace = false
+): void {
+  if (!from || !to || from === to) return
+  if (!Number.isFinite(factor) || factor <= 0) return
+  const edges = graph.get(from) ?? []
+  const existing = edges.find(edge => edge.to === to)
+  if (existing) {
+    if (replace) existing.factor = factor
+    return
+  }
+  edges.push({ to, factor })
+  graph.set(from, edges)
+}
+
 /**
- * Konverterar en mängd mellan två enheter. Ingrediensspecifika regler har
- * företräde framför generiska vikt-/volymkonverteringar. Returnerar null när
- * mängden inte kan konverteras säkert (t.ex. st -> g).
+ * Bygger en konverteringsgraf för en ingrediens: ingrediensspecifika regler
+ * (både fram- och bakåt) plus generiska kopplingar mellan viktenheter
+ * respektive volymenheter. Därför kan en enda regel som dl→g även användas
+ * för msk→g eller g→l via de generiska volym-/viktenheterna.
+ */
+function buildUnitGraph(
+  units: UnitConversionUnit[],
+  conversions: UnitConversionRule[],
+  ingredientTypeId: string
+): Map<string, UnitEdge[]> {
+  const graph = new Map<string, UnitEdge[]>()
+
+  // Ingrediensspecifika regler först så att de har företräde framför generiska.
+  for (const conversion of conversions) {
+    if (conversion.ingredientTypeId !== ingredientTypeId) continue
+    const factor = Number(conversion.conversionFactor)
+    if (!Number.isFinite(factor) || factor <= 0) continue
+    addEdge(graph, conversion.unitFrom, conversion.unitTo, factor)
+    addEdge(graph, conversion.unitTo, conversion.unitFrom, 1 / factor)
+  }
+
+  const weightUnits = units.filter(
+    unit => unit.type === 'weight' && unit.toGramFactor && unit.toGramFactor > 0
+  )
+  for (const from of weightUnits) {
+    for (const to of weightUnits) {
+      if (from.id === to.id) continue
+      addEdge(graph, from.id, to.id, Number(from.toGramFactor) / Number(to.toGramFactor))
+    }
+  }
+
+  const volumeUnits = units.filter(
+    unit => unit.type === 'volume' && unit.toMlFactor && unit.toMlFactor > 0
+  )
+  for (const from of volumeUnits) {
+    for (const to of volumeUnits) {
+      if (from.id === to.id) continue
+      addEdge(graph, from.id, to.id, Number(from.toMlFactor) / Number(to.toMlFactor))
+    }
+  }
+
+  return graph
+}
+
+/**
+ * Konverterar en mängd mellan två enheter i ingrediensens konverteringsgraf.
+ * Returnerar null när enheterna inte har någon gemensam väg (t.ex. st -> g).
  */
 export function convertUnits(
   amount: number,
@@ -27,89 +95,54 @@ export function convertUnits(
 ): number | null {
   if (fromUnitId === toUnitId) return amount
 
-  const directConversion = conversions.find(
-    conversion => conversion.ingredientTypeId === ingredientTypeId
-      && conversion.unitFrom === fromUnitId
-      && conversion.unitTo === toUnitId
-  )
-  if (directConversion) {
-    return amount * directConversion.conversionFactor
-  }
+  const graph = buildUnitGraph(units, conversions, ingredientTypeId)
+  const visited = new Set<string>([fromUnitId])
+  const queue: Array<{ unit: string, factor: number }> = [{ unit: fromUnitId, factor: 1 }]
 
-  const reverseConversion = conversions.find(
-    conversion => conversion.ingredientTypeId === ingredientTypeId
-      && conversion.unitFrom === toUnitId
-      && conversion.unitTo === fromUnitId
-  )
-  if (reverseConversion && reverseConversion.conversionFactor !== 0) {
-    return amount / reverseConversion.conversionFactor
-  }
+  for (let index = 0; index < queue.length; index++) {
+    const current = queue[index]
+    if (!current) continue
+    if (current.unit === toUnitId) return amount * current.factor
 
-  const fromUnit = units.find(unit => unit.id === fromUnitId)
-  const toUnit = units.find(unit => unit.id === toUnitId)
-
-  if (
-    fromUnit?.type === 'weight'
-    && toUnit?.type === 'weight'
-    && fromUnit.toGramFactor
-    && toUnit.toGramFactor
-  ) {
-    return amount * fromUnit.toGramFactor / toUnit.toGramFactor
-  }
-
-  if (
-    fromUnit?.type === 'volume'
-    && toUnit?.type === 'volume'
-    && fromUnit.toMlFactor
-    && toUnit.toMlFactor
-  ) {
-    return amount * fromUnit.toMlFactor / toUnit.toMlFactor
+    for (const edge of graph.get(current.unit) ?? []) {
+      if (visited.has(edge.to)) continue
+      visited.add(edge.to)
+      queue.push({ unit: edge.to, factor: current.factor * edge.factor })
+    }
   }
 
   return null
 }
 
 /**
- * Listar de enhets-id:n som är relevanta att växla mellan för en ingrediens:
- * standardenheten, alla enheter som ingår i ingrediensens konverteringsregler
- * (både from och to) samt eventuella extra enheter (t.ex. personlig
- * visningsenhet eller receptets nuvarande enhet). Saknas konverteringar helt
- * läggs alla enheter av samma dimension som standardenheten till, så att t.ex.
- * g↔kg och dl↔msk går att växla mellan.
+ * Returnerar alla enheter som är sammankopplade med startenheten för en
+ * ingrediens (via generiska enhetsomvandlingar och ingrediensens egna regler).
+ * Används för att växla visningsenhet i receptvisningen - t.ex. ger dl→g för
+ * vetemjöl hela volym- och viktklustret (dl, msk, tsk, ml, l, g, kg), medan
+ * st förblir isolerat om det inte finns en st-regel.
  */
-export function collectIngredientUnitIds(
+export function getConvertibleUnitIds(
   ingredientTypeId: string,
+  startUnitId: string | null | undefined,
   units: UnitConversionUnit[],
-  conversions: UnitConversionRule[],
-  options: {
-    defaultUnitId?: string | null
-    extraUnitIds?: Array<string | null | undefined>
-  } = {}
+  conversions: UnitConversionRule[]
 ): string[] {
-  const ids = new Set<string>()
-  const addUnit = (id: string | null | undefined): void => {
-    if (id && units.some(unit => unit.id === id)) ids.add(id)
-  }
+  if (!startUnitId || !units.some(unit => unit.id === startUnitId)) return []
 
-  addUnit(options.defaultUnitId)
-  for (const conversion of conversions) {
-    if (conversion.ingredientTypeId !== ingredientTypeId) continue
-    addUnit(conversion.unitFrom)
-    addUnit(conversion.unitTo)
-  }
-  for (const extraUnitId of options.extraUnitIds ?? []) {
-    addUnit(extraUnitId)
-  }
+  const graph = buildUnitGraph(units, conversions, ingredientTypeId)
+  const visited = new Set<string>([startUnitId])
+  const queue: string[] = [startUnitId]
 
-  if (ids.size <= 1 && options.defaultUnitId) {
-    const defaultUnit = units.find(unit => unit.id === options.defaultUnitId)
-    if (defaultUnit) {
-      for (const unit of units) {
-        if (unit.type === defaultUnit.type) addUnit(unit.id)
-      }
+  for (let index = 0; index < queue.length; index++) {
+    const unitId = queue[index]
+    if (!unitId) continue
+    for (const edge of graph.get(unitId) ?? []) {
+      if (visited.has(edge.to)) continue
+      visited.add(edge.to)
+      queue.push(edge.to)
     }
   }
 
-  return [...ids]
+  return [...visited]
 }
 

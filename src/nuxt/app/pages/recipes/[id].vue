@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Recipe, RecipeIngredient, IngredientType, Unit, IngredientConversion, UserIngredientUnitPreference } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
-import { collectIngredientUnitIds, convertUnits } from '#shared/utils/unit-conversion'
+import { convertUnits, getConvertibleUnitIds } from '#shared/utils/unit-conversion'
 import draggable from 'vuedraggable'
 
 const route = useRoute()
@@ -68,22 +68,22 @@ function defaultUnitForIngredient(ingredientTypeId: string): string {
   return units.value?.some(unit => unit.id === 'g') ? 'g' : units.value?.[0]?.id || 'st'
 }
 
-// Available units include both directions of the ingredient's conversions, so
-// e.g. vetemjöl's dl→g rule makes both dl and g selectable.
+// Available units are the connected component of the currently displayed
+// unit in the ingredient's conversion graph (ingredient rules + generic
+// weight/volume conversions). E.g. vetemjöl's dl→g rule connects all volume
+// and weight units, while st stays isolated unless there is a rule for it.
 function getAvailableUnits(ingredientTypeId: string, currentUnitId?: string): Unit[] {
   if (!units.value) return []
   const ingredientType = ingredientTypes.value?.find(it => it.id === ingredientTypeId)
-  const unitIds = collectIngredientUnitIds(
+  const startUnitId = currentUnitId
+    ?? preferredUnitByIngredient.value.get(ingredientTypeId)
+    ?? ingredientType?.defaultUnitId
+    ?? 'st'
+  const unitIds = getConvertibleUnitIds(
     ingredientTypeId,
+    startUnitId,
     conversionUnits.value,
-    conversionRules.value,
-    {
-      defaultUnitId: ingredientType?.defaultUnitId || 'st',
-      extraUnitIds: [
-        preferredUnitByIngredient.value.get(ingredientTypeId),
-        currentUnitId
-      ]
-    }
+    conversionRules.value
   )
   return units.value
     .filter(u => unitIds.includes(u.id))
