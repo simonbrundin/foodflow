@@ -1,0 +1,19 @@
+{
+  "name": "Foodflow - Planera mat veckan",
+  "short_name": "Foodflow",
+  "description": "Planera mat veckan",
+  "lang": "sv",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#091310",
+  "theme_color": "#091310",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

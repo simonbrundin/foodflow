@@ -128,7 +128,7 @@ const navigation = [
     <!-- Mobile Layout -->
     <div class="md:hidden">
       <!-- Header -->
-      <header class="sticky top-0 z-30 border-b border-slate-700/50 bg-slate-950/90 shadow-sm backdrop-blur-xl">
+      <header class="safe-top sticky top-0 z-30 border-b border-slate-700/50 bg-slate-950/90 shadow-sm backdrop-blur-xl">
         <div class="flex h-14 items-center px-4">
           <div
             class="mr-2 flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-md shadow-emerald-500/20"
@@ -143,7 +143,7 @@ const navigation = [
       </header>
 
       <!-- Content -->
-      <main class="pb-20">
+      <main class="pb-[calc(5rem+env(safe-area-inset-bottom))]">
         <div class="p-4 pt-6">
           <slot />
         </div>
@@ -151,7 +151,7 @@ const navigation = [
 
       <!-- Bottom Navigation -->
       <nav
-        class="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-700/50 bg-slate-950/95 shadow-[0_-12px_30px_-24px_rgba(0,0,0,0.8)] backdrop-blur-xl"
+        class="safe-bottom fixed bottom-0 left-0 right-0 z-30 border-t border-slate-700/50 bg-slate-950/95 shadow-[0_-12px_30px_-24px_rgba(0,0,0,0.8)] backdrop-blur-xl"
       >
         <div class="flex justify-around">
           <NuxtLink
