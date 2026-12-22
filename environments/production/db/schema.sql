@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS user_store_accounts (
 
 CREATE TABLE IF NOT EXISTS week_plans (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id TEXT,
     name TEXT NOT NULL,
     week_number INTEGER NOT NULL,
     year INTEGER NOT NULL,
@@ -200,6 +201,7 @@ CREATE TABLE IF NOT EXISTS week_plan_recipes (
 
 CREATE TABLE IF NOT EXISTS shopping_carts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id TEXT,
     week_plan_id UUID REFERENCES week_plans(id),
     store_id UUID NOT NULL REFERENCES stores(id),
     status TEXT NOT NULL DEFAULT 'draft',
@@ -237,7 +239,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
 CREATE INDEX IF NOT EXISTS idx_recipes_title ON recipes(title);
 CREATE INDEX IF NOT EXISTS idx_recipes_difficulty ON recipes(difficulty);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_recipes_source_url_unique ON recipes(source_url) WHERE source_url IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS idx_week_plans_year_week_unique ON week_plans(year, week_number);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_week_plans_user_year_week_unique ON week_plans(user_id, year, week_number);
 CREATE INDEX IF NOT EXISTS idx_product_mappings_ingredient ON product_mappings(ingredient_type_id);
 CREATE INDEX IF NOT EXISTS idx_product_mappings_store ON product_mappings(store_id);
 CREATE INDEX IF NOT EXISTS idx_user_product_mappings_ingredient ON user_product_mappings(ingredient_type_id);
@@ -250,5 +252,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_product_mappings_one_default ON product_ma
 CREATE UNIQUE INDEX IF NOT EXISTS idx_user_product_mappings_one_default ON user_product_mappings(user_id, ingredient_type_id, store_id) WHERE is_default;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_user_store_accounts_user_chain ON user_store_accounts(user_id, chain_id);
 CREATE INDEX IF NOT EXISTS idx_ingredient_conversions_ingredient ON ingredient_conversions(ingredient_type_id);
+CREATE INDEX IF NOT EXISTS idx_shopping_carts_user_created ON shopping_carts(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_week_plan_recipes_position ON week_plan_recipes(week_plan_id, day_of_week, meal_type, position);
 CREATE INDEX IF NOT EXISTS idx_week_plan_recipes_leftover_source ON week_plan_recipes(leftover_source_id);

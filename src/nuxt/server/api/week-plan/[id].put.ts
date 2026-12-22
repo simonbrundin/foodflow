@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { queryOne } from '~/server/utils/db'
+import { requireSessionUser } from '~/server/utils/authz'
 import { buildWeekPlanResponse } from '~/server/utils/week-plan'
 
 export default defineEventHandler(async (event) => {
@@ -11,6 +12,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const user = await requireSessionUser(event)
   const body = await readBody(event)
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
 
@@ -22,8 +24,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const plan = await queryOne<Record<string, unknown>>(
-    `UPDATE week_plans SET name = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
-    [name, id]
+    `UPDATE week_plans SET name = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3 RETURNING *`,
+    [name, id, user.id]
   )
 
   if (!plan) {

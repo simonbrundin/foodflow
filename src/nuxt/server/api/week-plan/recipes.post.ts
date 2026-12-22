@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, readBody } from 'h3'
 import { getClient } from '~/server/utils/db'
+import { requireSessionUser } from '~/server/utils/authz'
 import { randomUUID } from 'crypto'
 
 interface LeftoverSourceRow {
@@ -32,6 +33,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const user = await requireSessionUser(event)
   const sourceId = leftoverSourceId ? String(leftoverSourceId) : null
   let weekPlanId = bodyWeekPlanId ? String(bodyWeekPlanId) : ''
   let recipeId = bodyRecipeId ? String(bodyRecipeId) : ''
@@ -43,9 +45,12 @@ export default defineEventHandler(async (event) => {
 
     if (sourceId) {
       const sourceResult = await client.query<LeftoverSourceRow>(
-        `SELECT id, week_plan_id, recipe_id, leftover_portions, leftover_source_id
-         FROM week_plan_recipes WHERE id = $1 FOR UPDATE`,
-        [sourceId]
+        `SELECT wpr.id, wpr.week_plan_id, wpr.recipe_id, wpr.leftover_portions, wpr.leftover_source_id
+         FROM week_plan_recipes wpr
+         JOIN week_plans wp ON wp.id = wpr.week_plan_id
+         WHERE wpr.id = $1 AND wp.user_id = $2
+         FOR UPDATE OF wpr`,
+        [sourceId, user.id]
       )
       const sourceRow = sourceResult.rows[0]
       if (!sourceRow) {
@@ -81,6 +86,16 @@ export default defineEventHandler(async (event) => {
       if (leftoverPortions > servings) {
         throw createError({ statusCode: 400, message: 'leftoverPortions cannot exceed servings' })
       }
+
+      if (weekPlanId) {
+        const ownedPlan = await client.query<{ id: string }>(
+          'SELECT id FROM week_plans WHERE id = $1 AND user_id = $2',
+          [weekPlanId, user.id]
+        )
+        if (!ownedPlan.rowCount) {
+          throw createError({ statusCode: 404, message: 'Week plan not found' })
+        }
+      }
     }
 
     // Om ingen weekPlanId skickas: använd samma vecka som /api/week-plan/current
@@ -89,10 +104,12 @@ export default defineEventHandler(async (event) => {
     if (!weekPlanId) {
       const currentWeek = await client.query<{ id: string }>(
         `SELECT id FROM week_plans
-         WHERE week_number = date_part('week', CURRENT_DATE)
+         WHERE user_id = $1
+           AND week_number = date_part('week', CURRENT_DATE)
            AND year = date_part('isoyear', CURRENT_DATE)
          ORDER BY year DESC
-         LIMIT 1`
+         LIMIT 1`,
+        [user.id]
       )
       const currentRow = currentWeek.rows[0]
 

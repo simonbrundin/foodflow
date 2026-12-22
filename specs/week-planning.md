@@ -173,3 +173,9 @@ DELETE /api/week-plan/:id/recipes/:recipeId  # Ta bort
   hela veckan. Oplanerade recept (utan dag) ingår alltid. Hjälpare i
   `shared/utils/order-window.ts` med tester. Därmed spelar det ingen roll vilken
   veckodag man beställer.
+- 2026-12-22: Veckoplaner per användare. `week_plans.user_id` (Zitadel-sub) med unik
+  index `(user_id, year, week_number)` i stället för `(year, week_number)`;
+  `findWeekPlan`/`getOrCreateWeekPlan` kräver userId. Alla veckoplan- och receptrutter
+  (current, week, create/update/delete/copy, recipes POST/PUT/DELETE,
+  planned-ingredients) samt `cart/generate` och `POST /api/cart` kontrollerar att
+  planen tillhör inloggad användare.

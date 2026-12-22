@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { getClient, queryOne } from '~/server/utils/db'
+import { requireSessionUser } from '~/server/utils/authz'
 import { moveWeekPlanRecipe } from '#shared/utils/week-plan-order'
 
 interface UpdateRecipeBody {
@@ -28,9 +29,13 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const user = await requireSessionUser(event)
   const existing = await queryOne<Record<string, unknown>>(
-    'SELECT * FROM week_plan_recipes WHERE id = $1',
-    [id]
+    `SELECT wpr.*
+     FROM week_plan_recipes wpr
+     JOIN week_plans wp ON wp.id = wpr.week_plan_id
+     WHERE wpr.id = $1 AND wp.user_id = $2`,
+    [id, user.id]
   )
   if (!existing) {
     throw createError({

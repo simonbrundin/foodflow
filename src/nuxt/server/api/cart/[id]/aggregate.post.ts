@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { getClient } from '~/server/utils/db'
+import { requireSessionUser } from '~/server/utils/authz'
 import { calculateCartItemPricing } from '#shared/utils/pricing'
 import { planCartAggregate } from '#shared/utils/cart-aggregate'
 
@@ -23,13 +24,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Cart ID is required' })
   }
 
+  const user = await requireSessionUser(event)
   const client = await getClient()
   try {
     await client.query('BEGIN')
 
     const cartResult = await client.query(
-      'SELECT id FROM shopping_carts WHERE id = $1',
-      [id]
+      'SELECT id FROM shopping_carts WHERE id = $1 AND user_id = $2',
+      [id, user.id]
     )
     if (!cartResult.rowCount) {
       throw createError({ statusCode: 404, message: 'Cart not found' })

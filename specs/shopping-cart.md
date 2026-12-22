@@ -181,3 +181,7 @@ POST   /api/cart/:id/complete                    # Markera som färdig
   (fromDayOfWeek i POST /api/cart/generate). Pågående vecka börjar på dagens dag,
   så dagar som redan passerat inte handlas; framtida/passerade veckor tar hela
   veckan. Oplanerade recept (utan dag) ingår alltid. Se shared/utils/order-window.ts.
+- 2026-12-22: Varukorg per användare. `shopping_carts.user_id` (Zitadel-sub) med
+  index `(user_id, created_at DESC)`; GET /api/cart och alla varukorgsrutter filtrerar
+  på inloggad användare, och POST /api/cart återanvänder draft per vecka+butik+användare.
+  Veckoplanen är också per användare (`week_plans.user_id`); se `specs/week-planning.md`.

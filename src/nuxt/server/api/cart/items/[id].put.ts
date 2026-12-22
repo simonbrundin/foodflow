@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { execute, queryOne } from '~/server/utils/db'
 import { calculateCartItemPricing } from '#shared/utils/pricing'
 import { recalculateCartTotal } from '~/server/utils/cart-helpers'
+import { requireSessionUser } from '~/server/utils/authz'
 
 interface CartItemUpdate {
   quantity?: number
@@ -16,10 +17,7 @@ interface CartItemRow {
   unit: string
   store_product_id: string
   is_checked: boolean
-}
-
-interface CartStoreRow {
-  store_id: string
+  cart_store_id: string
 }
 
 interface StoreProductRow {
@@ -42,9 +40,13 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const user = await requireSessionUser(event)
   const item = await queryOne<CartItemRow>(
-    'SELECT * FROM shopping_cart_items WHERE id = $1',
-    [id]
+    `SELECT sci.*, sc.store_id AS cart_store_id
+     FROM shopping_cart_items sci
+     JOIN shopping_carts sc ON sc.id = sci.cart_id
+     WHERE sci.id = $1 AND sc.user_id = $2`,
+    [id, user.id]
   )
   if (!item) {
     throw createError({
@@ -53,18 +55,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const cart = await queryOne<CartStoreRow>(
-    'SELECT store_id FROM shopping_carts WHERE id = $1',
-    [item.cart_id]
-  )
-  if (!cart) {
-    throw createError({
-      statusCode: 404,
-      message: 'Cart not found'
-    })
-  }
-
-  const newQuantity = body.quantity !== undefined ? Number(body.quantity) : Number(item.quantity)
+  const newQuantity = body.quantity === undefined ? Number(item.quantity) : Number(body.quantity)
   if (newQuantity <= 0) {
     await execute('DELETE FROM shopping_cart_items WHERE id = $1', [id])
     await recalculateCartTotal(item.cart_id)
@@ -75,7 +66,7 @@ export default defineEventHandler(async (event) => {
   if (body.storeProductId !== undefined) {
     const candidate = await queryOne<{ id: string }>(
       'SELECT id FROM store_products WHERE id = $1 AND store_id = $2',
-      [body.storeProductId, cart.store_id]
+      [body.storeProductId, item.cart_store_id]
     )
     if (!candidate) {
       throw createError({

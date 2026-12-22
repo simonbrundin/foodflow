@@ -6,11 +6,12 @@ import { getIsoWeekRange } from '#shared/utils/iso-week'
 
 export async function findWeekPlan(
   weekNumber: number,
-  year: number
+  year: number,
+  userId: string
 ): Promise<Record<string, unknown> | null> {
   return queryOne<Record<string, unknown>>(
-    'SELECT * FROM week_plans WHERE week_number = $1 AND year = $2',
-    [weekNumber, year]
+    'SELECT * FROM week_plans WHERE week_number = $1 AND year = $2 AND user_id = $3',
+    [weekNumber, year, userId]
   )
 }
 
@@ -20,9 +21,10 @@ export async function findWeekPlan(
  */
 export async function getOrCreateWeekPlan(
   weekNumber: number,
-  year: number
+  year: number,
+  userId: string
 ): Promise<Record<string, unknown>> {
-  const existing = await findWeekPlan(weekNumber, year)
+  const existing = await findWeekPlan(weekNumber, year, userId)
   if (existing) return existing
 
   const { monday, sunday } = getIsoWeekRange(year, weekNumber)
@@ -30,15 +32,15 @@ export async function getOrCreateWeekPlan(
   const now = new Date().toISOString()
 
   await execute(
-    `INSERT INTO week_plans (id, name, week_number, year, start_date, end_date, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
-     ON CONFLICT (year, week_number) DO NOTHING`,
-    [id, `Vecka ${weekNumber}, ${year}`, weekNumber, year, monday, sunday, now]
+    `INSERT INTO week_plans (id, user_id, name, week_number, year, start_date, end_date, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+     ON CONFLICT (user_id, year, week_number) DO NOTHING`,
+    [id, userId, `Vecka ${weekNumber}, ${year}`, weekNumber, year, monday, sunday, now]
   )
 
   // Två samtidiga requests kan ha skapat planen; ON CONFLICT lämnar då den
   // befintliga raden och vi hämtar den i stället för vårt eget id.
-  const created = await findWeekPlan(weekNumber, year)
+  const created = await findWeekPlan(weekNumber, year, userId)
   if (!created) {
     throw createError({ statusCode: 500, message: 'Failed to create week plan' })
   }

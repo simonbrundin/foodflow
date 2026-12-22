@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, getQuery, getRouterParam, setResponseHeader } from 'h3'
 import { getCartById } from '~/server/utils/cart-helpers'
+import { getOptionalSessionUser } from '~/server/utils/authz'
 import { formatCartExport, type CartExportFormat } from '#shared/utils/cart-export'
 
 const FORMATS: CartExportFormat[] = ['text', 'keep', 'markdown']
@@ -13,7 +14,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const cart = await getCartById(id)
+  const user = await getOptionalSessionUser(event)
+  const cart = user ? await getCartById(id, user.id) : null
   if (!cart) {
     throw createError({
       statusCode: 404,

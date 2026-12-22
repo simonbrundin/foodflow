@@ -39,6 +39,15 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const user = await requireSessionUser(event)
+  const ownedCart = await queryOne<{ id: string }>(
+    'SELECT id FROM shopping_carts WHERE id = $1 AND user_id = $2',
+    [cartId, user.id]
+  )
+  if (!ownedCart) {
+    throw createError({ statusCode: 404, message: 'Cart not found' })
+  }
+
   // Get product
   const product = await queryOne<StoreProductRow>(
     'SELECT name, brand, price, unit, price_per_kg, external_id FROM store_products WHERE id = $1',
@@ -70,7 +79,6 @@ export default defineEventHandler(async (event) => {
     [ingredientTypeId]
   )
 
-  const user = await requireSessionUser(event)
   const id = randomUUID()
   const now = new Date().toISOString()
 

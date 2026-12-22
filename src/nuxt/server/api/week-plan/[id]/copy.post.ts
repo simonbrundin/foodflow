@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { execute, query, queryOne } from '~/server/utils/db'
+import { requireSessionUser } from '~/server/utils/authz'
 import { getOrCreateWeekPlan, buildWeekPlanResponse } from '~/server/utils/week-plan'
 import { isValidIsoWeek, shiftIsoWeek } from '#shared/utils/iso-week'
 import { randomUUID } from 'crypto'
@@ -31,9 +32,10 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const user = await requireSessionUser(event)
   const source = await queryOne<Record<string, unknown>>(
-    'SELECT * FROM week_plans WHERE id = $1',
-    [id]
+    'SELECT * FROM week_plans WHERE id = $1 AND user_id = $2',
+    [id, user.id]
   )
   if (!source) {
     throw createError({
@@ -69,7 +71,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const target = await getOrCreateWeekPlan(targetWeek, targetYear)
+  const target = await getOrCreateWeekPlan(targetWeek, targetYear, user.id)
 
   const sourceRecipes = await query<CopyRecipeRow>(
     `SELECT id, recipe_id, servings, day_of_week, meal_type, person, notes, position, leftover_portions, leftover_source_id

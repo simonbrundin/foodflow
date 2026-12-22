@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, readBody, setResponseStatus } from 'h3'
 import { queryOne } from '~/server/utils/db'
+import { requireSessionUser } from '~/server/utils/authz'
 import { buildWeekPlanResponse, findWeekPlan } from '~/server/utils/week-plan'
 import { getIsoWeekRange, isValidIsoWeek } from '#shared/utils/iso-week'
 import { randomUUID } from 'crypto'
@@ -16,7 +17,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const existing = await findWeekPlan(weekNumber, year)
+  const user = await requireSessionUser(event)
+
+  const existing = await findWeekPlan(weekNumber, year, user.id)
   if (existing) {
     throw createError({
       statusCode: 409,
@@ -32,10 +35,10 @@ export default defineEventHandler(async (event) => {
     : `Vecka ${weekNumber}, ${year}`
 
   const plan = await queryOne<Record<string, unknown>>(
-    `INSERT INTO week_plans (id, name, week_number, year, start_date, end_date, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+    `INSERT INTO week_plans (id, user_id, name, week_number, year, start_date, end_date, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
      RETURNING *`,
-    [id, name, weekNumber, year, monday, sunday, now]
+    [id, user.id, name, weekNumber, year, monday, sunday, now]
   )
 
   if (!plan) {

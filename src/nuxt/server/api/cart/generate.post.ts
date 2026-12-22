@@ -1,6 +1,7 @@
+import { createError, defineEventHandler, readBody } from 'h3'
 import { query, queryOne } from '~/server/utils/db'
 import { getIngredientTypes, getStoreMappings, getStoreProducts, type MappedStoreProduct } from '~/server/utils/cart-helpers'
-import { getOptionalSessionUser } from '~/server/utils/authz'
+import { requireSessionUser } from '~/server/utils/authz'
 import { calculateCartItemPricing } from '#shared/utils/pricing'
 import {
   aggregateIngredients,
@@ -71,9 +72,10 @@ export default defineEventHandler(async (event): Promise<GeneratedCartResult> =>
   const { weekPlanId, storeId } = body
 
   validateRequest(weekPlanId, storeId)
+  const user = await requireSessionUser(event)
   const fromDayOfWeek = normalizeFromDayOfWeek(body?.fromDayOfWeek)
 
-  const weekPlan = await fetchWeekPlan(weekPlanId)
+  const weekPlan = await fetchWeekPlan(weekPlanId, user.id)
   const store = await fetchStore(storeId)
   const unitsAndConversions = await loadUnitConversionData()
   const weekPlanIngredients = await fetchWeekPlanIngredients(
@@ -83,7 +85,7 @@ export default defineEventHandler(async (event): Promise<GeneratedCartResult> =>
     fromDayOfWeek
   )
 
-  const mappings = await getStoreMappings(storeId, (await getOptionalSessionUser(event))?.id ?? null)
+  const mappings = await getStoreMappings(storeId, user.id)
   const products = await getStoreProducts(storeId)
   const ingredientTypes = await getIngredientTypes()
 
@@ -118,10 +120,10 @@ function validateRequest(weekPlanId: unknown, storeId: unknown): void {
   }
 }
 
-async function fetchWeekPlan(weekPlanId: unknown) {
+async function fetchWeekPlan(weekPlanId: unknown, userId: string) {
   const weekPlan = await queryOne(
-    'SELECT * FROM week_plans WHERE id = $1',
-    [weekPlanId]
+    'SELECT * FROM week_plans WHERE id = $1 AND user_id = $2',
+    [weekPlanId, userId]
   )
 
   if (!weekPlan) {

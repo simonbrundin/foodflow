@@ -170,10 +170,10 @@ export function findMappedProduct(
 }
 
 
-export async function getCartById(cartId: string): Promise<ShoppingCart | null> {
+export async function getCartById(cartId: string, userId: string): Promise<ShoppingCart | null> {
   const cart = await queryOne<Record<string, unknown>>(
-    'SELECT * FROM shopping_carts WHERE id = $1',
-    [cartId]
+    'SELECT * FROM shopping_carts WHERE id = $1 AND user_id = $2',
+    [cartId, userId]
   )
   if (!cart) return null
 
