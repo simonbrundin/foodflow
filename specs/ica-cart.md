@@ -100,4 +100,9 @@ läser varukorgen för att verifiera kopplingen.
   Verifierat med vitest (221 tester), typecheck, build och röktest mot temporär
   Postgres + `nuxt dev`: `/settings/connections` 200 med ICA- och Willys-kort,
   PUT/list/test/DELETE för `/api/store-accounts/ica` (krypterad rad `v1:` i DB).
-  Ej committat/deployat ännu.
+  Committat i `070d36ce`; live i prod 2026-12-22 23:40 via imagen
+  `ghcr.io/simonbrundin/foodflow@sha256:e453b385ad72f97e092b2ee2f6736be7a8d071452b241554ae8f649c7d834ba2`
+  (CI-run 51187678974, bot-PR #57 mergad som `5c109755`, Flux revision
+  `main@sha1:5c109755`, App Ready=True, båda deploymenten 2/2 redo).
+  Riktig ICA-inloggning med skarpa kontouppgifter är inte provad här – testa
+  anslutningen i UI:t.
