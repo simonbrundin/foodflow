@@ -2,6 +2,7 @@
 import type { IngredientType, IngredientConversion, Unit } from '~/types'
 import { getErrorMessage } from '~/utils/errors'
 import { INGREDIENT_CATEGORIES } from '#shared/utils/ingredient-categories'
+import { ingredientImageUrl, resolveIngredientImageSlug } from '#shared/utils/ingredient-images'
 
 const { data: me } = await useFetch<{ isAdmin: boolean }>('/api/auth/me')
 const isAdmin = computed(() => me.value?.isAdmin === true)
@@ -137,6 +138,10 @@ async function removeIngredient(ingredient: IngredientType) {
 
 function getUnitShortName(unitId: string): string {
   return units.value?.find(unit => unit.id === unitId)?.shortName || unitId
+}
+
+function getIngredientImageUrl(name: string): string | undefined {
+  return ingredientImageUrl(resolveIngredientImageSlug(name))
 }
 
 function openRename(ingredient: IngredientType) {
@@ -336,25 +341,41 @@ async function removeConversion(conversion: IngredientConversion) {
           :key="ingredient.id"
           class="flex items-center justify-between gap-4 py-3"
         >
-          <div class="min-w-0">
-            <p class="truncate font-medium text-gray-900">
-              {{ ingredient.name }}
-            </p>
-            <p class="text-xs text-gray-500">
-              {{ ingredient.category }} · standardenhet: {{ getUnitShortName(ingredient.defaultUnitId) }}
-            </p>
-            <div v-if="getConversionsFor(ingredient.id).length > 0" class="mt-1 flex flex-wrap gap-1">
-              <span
-                v-for="conversion in getConversionsFor(ingredient.id)"
-                :key="conversion.id"
-                class="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700"
+          <div class="flex min-w-0 items-center gap-3">
+            <div class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
+              <img
+                v-if="getIngredientImageUrl(ingredient.name)"
+                :src="getIngredientImageUrl(ingredient.name)"
+                :alt="ingredient.name"
+                class="h-11 w-11 object-cover"
+                width="44"
+                height="44"
+                loading="lazy"
               >
-                1 {{ getUnitShortName(conversion.unitFrom) }} = {{ formatConversionFactor(conversion.conversionFactor) }} {{ getUnitShortName(conversion.unitTo) }}{{ conversion.notes ? ` (${conversion.notes})` : '' }}
+              <span v-else class="text-sm font-semibold text-gray-400">
+                {{ ingredient.name.charAt(0).toUpperCase() }}
               </span>
             </div>
-            <p v-else class="mt-1 text-[11px] text-gray-400">
-              Inga egna konverteringar
-            </p>
+            <div class="min-w-0">
+              <p class="truncate font-medium text-gray-900">
+                {{ ingredient.name }}
+              </p>
+              <p class="text-xs text-gray-500">
+                {{ ingredient.category }} · standardenhet: {{ getUnitShortName(ingredient.defaultUnitId) }}
+              </p>
+              <div v-if="getConversionsFor(ingredient.id).length > 0" class="mt-1 flex flex-wrap gap-1">
+                <span
+                  v-for="conversion in getConversionsFor(ingredient.id)"
+                  :key="conversion.id"
+                  class="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700"
+                >
+                  1 {{ getUnitShortName(conversion.unitFrom) }} = {{ formatConversionFactor(conversion.conversionFactor) }} {{ getUnitShortName(conversion.unitTo) }}{{ conversion.notes ? ` (${conversion.notes})` : '' }}
+                </span>
+              </div>
+              <p v-else class="mt-1 text-[11px] text-gray-400">
+                Inga egna konverteringar
+              </p>
+            </div>
           </div>
           <div class="flex items-center gap-2">
             <UButton
