@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: implemented
 priority: high
 tags: [stores, pricing, scraping, history]
 created: 2026-12-23
@@ -96,7 +96,7 @@ Många äldre seed-produkter saknar `external_id`/`price_lookup_id`.
 - [x] Backfill-API och UI för saknade produktkoder
 - [x] Prishistorik-API + sparkline i butikssökningen
 - [x] Enhetstester för parsning, uppslag och matchning
-- [ ] Första livekörning i prod efter deploy
+- [x] Första livekörning i prod efter deploy
 
 ## Anteckningar
 
@@ -108,3 +108,12 @@ Många äldre seed-produkter saknar `external_id`/`price_lookup_id`.
   `store_scrape_sessions`; inget manuellt secret. Chromium + playwright-core
   finns i runtime-imagen (Alpine `chromium`, ~370 MiB peak). Schemaläggaren
   flyttades till nuxt-app-podden och manuell capture proxas dit.
+- 2026-12-23 (live): Mergad till main som `fdcfe4f7`; bot-PR #58 uppdaterade
+  app.yaml till image `sha256:fd57eab6ff29d20a631e55cdb4f001db51f1d382a21266b9e4dca872b7a3f852`
+  (merge `daf9d4fa`). Atlas applicerade schemat; nuxt-app och rust-api rullade ut
+  2/2 redo. Första schemalagda prisspårningen 10:34–10:35 UTC: **39/39
+  uppdaterade, 0 fel** (Willys + Coop), 39 rader i `product_price_history`.
+  `/api/store-products/:id/price-history` och
+  `/api/stores/:id/products/unlinked` verifierade live (ICA-butiken listar 7
+  produkter som saknar produktkod – ICA börjar spåras först när de kopplas i
+  `/settings/stores`).
