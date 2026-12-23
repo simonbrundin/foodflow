@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calculateCartItemPricing, calculateIngredientPrice } from '../../../shared/utils/pricing'
+import { calculateCartItemPricing, calculateIngredientPrice, calculatePackagePricing } from '../../../shared/utils/pricing'
 import { findMappedProduct } from '../../../server/utils/cart-helpers'
 
 // ---------------------------------------------------------------------------
@@ -144,6 +144,28 @@ describe('calculateCartItemPricing', () => {
 
     expect(pricePerUnit).toBe(0)
     expect(totalPrice).toBe(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// calculatePackagePricing (skannade varor)
+// ---------------------------------------------------------------------------
+
+describe('calculatePackagePricing', () => {
+  it('prissätter ett uttryckligt antal förpackningar', () => {
+    const product = makeProduct({ price: 19.9, unit: '400g', pricePerKg: 49.75 })
+    expect(calculatePackagePricing(2, product)).toBeCloseTo(39.8, 2)
+    expect(calculatePackagePricing(0, product)).toBe(0)
+  })
+
+  it('hanterar lösvikt (_KG) med styckvikt', () => {
+    const product = makeProduct({
+      externalId: '100269139_KG',
+      price: 10.9,
+      pricePerKg: 10.9,
+      unit: 'ca: 175g'
+    })
+    expect(calculatePackagePricing(1, product)).toBeCloseTo(1.91, 2)
   })
 })
 

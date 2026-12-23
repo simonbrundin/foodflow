@@ -186,6 +186,8 @@ export interface StoreProduct {
   storeId: string
   storeName?: string
   externalId?: string
+  priceLookupId?: string
+  gtin?: string
   name: string
   brand?: string
   category?: string
@@ -294,6 +296,72 @@ export interface ShoppingCart {
   items: ShoppingCartItem[]
   status: CartStatus
   totalPrice: number
+  createdAt: Date
+  updatedAt: Date
+}
+
+// --------------------
+// Streckkodsskanning
+// --------------------
+
+export interface ScannerDevice {
+  id: string
+  userId: string
+  storeId: string
+  storeName?: string
+  name: string
+  createdAt: Date
+  lastSeenAt?: Date
+  revokedAt?: Date
+}
+
+export interface PendingBarcodeScan {
+  id: string
+  userId: string
+  storeId: string
+  storeName?: string
+  deviceId?: string
+  deviceName?: string
+  gtin: string
+  createdAt: Date
+  updatedAt: Date
+}
+
+export interface BarcodeMapping {
+  id: string
+  gtin: string
+  storeId: string
+  storeName?: string
+  ingredientTypeId: string
+  ingredientTypeName?: string
+  storeProductId: string
+  storeProductName?: string
+  productBrand?: string
+  productPrice?: number
+  pricePerKg?: number
+  productUnit?: string
+  createdAt: Date
+  updatedAt: Date
+}
+
+/** En varukorgsrad skapad av en streckkodsskanning (beständig "att köpa"-lista). */
+export interface ScannedItem {
+  id: string
+  userId: string
+  storeId: string
+  storeName?: string
+  ingredientTypeId: string
+  ingredientTypeName: string
+  storeProductId: string
+  storeProductName: string
+  externalId?: string
+  productUnit?: string
+  brand?: string
+  imageUrl?: string
+  gtin?: string
+  packages: number
+  totalPrice: number
+  isChecked: boolean
   createdAt: Date
   updatedAt: Date
 }

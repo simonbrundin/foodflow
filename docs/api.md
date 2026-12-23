@@ -1,6 +1,6 @@
 # API-referens
 
-> **Senaste uppdaterad:** 2026-12-22
+> **Senaste uppdaterad:** 2026-12-23
 
 Alla API-rutter ligger under `src/nuxt/server/api/` och serveras av
 Nitro-servern. Externt nås de via `https://foodflow.simonbrundin.com/api`
@@ -15,6 +15,8 @@ Nitro-servern. Externt nås de via `https://foodflow.simonbrundin.com/api`
   - `/api/auth/*` och `/api/_auth/*` (inloggning/session)
   - `POST /api/stores/search` och `POST /api/ingredient-types/search` (rena
     sökningar)
+  - `POST /api/scan` (autentiseras med läsarens `Authorization: Bearer
+    <enhets-token>` i stället för Zitadel-session)
 - I `NODE_ENV=development` hoppas kontrollen över.
 - Fel returneras som JSON med lämplig HTTP-status (400 validering, 404 saknas,
   409 dubblett, 502 extern butik).
@@ -78,7 +80,8 @@ Nitro-servern. Externt nås de via `https://foodflow.simonbrundin.com/api`
 | `POST` | `/api/cart/:id/aggregate` | Slå ihop dubbletter (samma produkt/enhet) i en transaktion, räkna om totalpris. |
 | `GET` | `/api/cart/:id/export` | Exportera varukorgen. Query: `format=text` (default), `keep`, `markdown`. |
 | `POST` | `/api/cart/:id/willys` | Fyll användarens Willys-varukorg från Foodflow-listans produkter; returnerar `cartUrl` till willys.se/varukorg. |
-| `POST` | `/api/cart/:id/ica` | Fyll användarens ICA-varukorg (Handla) från Foodflow-listans produkter; returnerar `cartUrl` till handla.ica.se. |
+| `POST` | `/api/cart/:id/ica` | Fyll användarens ICA-varukorg (Handla) från Foodflow-listans produkter (inkl. scannade varor för samma butik); returnerar `cartUrl` till handla.ica.se. |
+| `POST` | `/api/cart/:id/willys` (se ovan) | Willys-pushen inkluderar också användarens scannade varor för varukorgens butik. |
 | `PUT` | `/api/cart/items/:id` | Uppdatera item: kvantitet, produktbyte (`storeProductId` måste tillhöra samma butik), köpt-markering, valfri. |
 | `DELETE` | `/api/cart/items/:id` | Ta bort item och räkna om totalen. |
 
@@ -93,7 +96,21 @@ Nitro-servern. Externt nås de via `https://foodflow.simonbrundin.com/api`
 | `DELETE` | `/api/stores/:id` | Soft delete (`is_active = false`). |
 | `GET` | `/api/stores/:id/products` | Lista butikens cachade produkter. |
 | `POST` | `/api/stores/:id/products/sync` | Synka produkter mot kedjans API (Willys/Hemköp/Coop/ICA). |
+| `GET` | `/api/stores/:id/products/unlinked` | Mappade produkter i butiken som saknar produktkod (saknar uppslag eller ICA-kod). |
+| `POST` | `/api/stores/:id/products/unlinked/suggestions` | Admin: sök kandidater för saknade produktkoder och ranka efter namn/enhet. |
 | `POST` | `/api/stores/search` | Sök produkter i butik; live-sökning med fallback till lokal cache. |
+
+## Prisspårning
+
+| Metod | Endpoint | Beskrivning |
+|---|---|---|
+| `GET` | `/api/store-products/:id/price-history` | Prishistorik för en produkt. Query: `days` (1–365, default 90). |
+| `PUT` | `/api/store-products/:id/lookup` | Admin: spara `externalId`/`priceLookupId` för produkten. |
+| `POST` | `/api/price-history/capture` | Admin: kör dagens prissnapshot manuellt (advisory lock hindrar samtidiga körningar; i prod proxas anropet till nuxt-app-podden där Chromium-refreshen kan köras). |
+
+Prisspårningen körs automatiskt en gång per dag (Europe/Stockholm). ICA-cookien
+förnyas automatiskt med headless Chromium och sparas i `store_scrape_sessions` –
+inget manuellt secret behövs.
 | `GET` | `/api/store-chains` | Lista butikskedjor (ICA, Willys, Coop m.fl.). |
 | `GET` | `/api/store-chains/:chainId` | Hämta kedjekonfiguration. |
 
@@ -105,6 +122,22 @@ Nitro-servern. Externt nås de via `https://foodflow.simonbrundin.com/api`
 | `PUT` | `/api/store-accounts/:chainId` | Spara/uppdatera koppling `{ username, password }` (ICA: personnummer + lösenord); kedjan måste stödja kontokoppling (ICA, Willys). |
 | `DELETE` | `/api/store-accounts/:chainId` | Ta bort kopplingen. |
 | `POST` | `/api/store-accounts/:chainId/test` | Verifiera kopplingen genom inloggning mot butiken; uppdaterar `lastVerifiedAt`. |
+
+## Streckkodsskanning
+
+| Metod | Endpoint | Beskrivning |
+|---|---|---|
+| `POST` | `/api/scan` | Skannern skickar `{ barcode, scanId? }` med `Authorization: Bearer <enhets-token>`. Returnerar `{ status: 'added' \| 'pending_mapping' \| 'ignored', gtin, duplicate, ... }`. 400 vid ogiltig GTIN, 401 vid ogiltig/återkallad token. |
+| `GET` | `/api/scanner-devices` | Lista inloggad användares aktiva läsare. |
+| `POST` | `/api/scanner-devices` | Skapa läsare `{ name?, storeId, userId? }`. Returnerar `{ device, token }` – token visas bara en gång. `userId` för en annan användare kräver admin. |
+| `POST` | `/api/scanner-devices/:id/rotate` | Rotera läsarens token och returnera den nya token. |
+| `DELETE` | `/api/scanner-devices/:id` | Återkalla läsaren. |
+| `GET` | `/api/barcode-scans` | Lista väntande okända streckkoder för inloggad användare. |
+| `POST` | `/api/barcode-scans/:id/map` | Mappa `{ ingredientTypeId, storeProductId }` till streckkoden och lägg varan i listan. |
+| `POST` | `/api/barcode-scans/:id/ignore` | Ignorera en okänd streckkod. |
+| `GET` | `/api/scanned-items` | Hämta beständiga "att köpa"-listan (valfri `?storeId=`). |
+| `PUT` | `/api/scanned-items/:id` | Uppdatera `{ packages?, isChecked? }`. |
+| `DELETE` | `/api/scanned-items/:id` | Ta bort en skannad vara. |
 
 ## Produktmappningar
 

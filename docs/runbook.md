@@ -98,6 +98,37 @@ Flux med `sops-age`). Klartext ligger i 1Password.
 
 Dekrypt: `sops --decrypt environments/production/secrets/<fil>.enc.yaml`.
 
+## Prisspårning
+
+Dagligen sparas ett prissnapshot per mappad butiksprodukt (se
+[specs/price-history.md](../specs/price-history.md)). Körningen sker i
+nuxt-app-podden (`server/plugins/price-snapshot-scheduler.ts`, 512 MiB) med en
+Postgres advisory lock och högst en körning per svensk kalenderdag. Api-podden
+(`PORT=8080`, 256 MiB) hoppar över timern eftersom Chromium-refreshen behöver
+mer minne. Stäng av med `PRICE_SNAPSHOT_SCHEDULER_DISABLED=true`.
+
+```bash
+# Se senaste körningar och fel
+kubectl --context admin@cluster1 -n foodflow exec foodflow-db-1 -c postgres -- \
+  psql -U postgres -d app -c "SELECT started_at, finished_at, status, products_checked, products_updated, error_message FROM price_scrape_runs ORDER BY started_at DESC LIMIT 5;"
+
+# Tvinga en manuell körning (kräver admin-session; proxas till nuxt-app i prod)
+curl -X POST https://foodflow.simonbrundin.com/api/price-history/capture -b <session-cookie>
+```
+
+Willys/Hemköp och Coop kräver ingen extra konfiguration. ICA ligger bakom AWS
+WAF, men prisspårningen förnyar cookien helt automatiskt: stealth-headless
+Chromium (`playwright-core` + `/usr/bin/chromium` i runtime-imagen) löser
+JS-challengen, verifierar svaret mot `bop` och sparar cookien i
+`store_scrape_sessions`. Vid WAF-challenge görs uppslaget om en gång. Inget
+manuellt cookie eller secret behövs; misslyckas en förnyelse hamnar felet per
+ICA-produkt i `price_scrape_runs.errors` medan övriga kedjor fortsätter.
+Saknade produktkoder för mappade produkter kan fyllas i under
+`/settings/stores` → **Saknade produktkoder**.
+
+Om du vill felsöka WAF-lösningen lokalt finns `node scripts/ica-waf-cookie.mjs`
+(skriver en Cookie-header till stdout; används inte av driften).
+
 ## Felsökning
 
 - **Appen blir inte Ready efter deploy:** `describe app foodflow` visar

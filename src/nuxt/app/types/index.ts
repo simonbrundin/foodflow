@@ -33,6 +33,10 @@ export type {
   WeekPlan,
   ShoppingCartItem,
   ShoppingCart,
+  ScannerDevice,
+  PendingBarcodeScan,
+  BarcodeMapping,
+  ScannedItem,
   ApiResponse,
   PaginatedResponse
 } from '#shared/types'

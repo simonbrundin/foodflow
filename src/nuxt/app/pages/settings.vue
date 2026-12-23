@@ -7,7 +7,8 @@ const tabs = computed(() => {
     { label: 'Allmänt', to: '/settings', icon: 'i-lucide-settings' },
     { label: 'Butiker', to: '/settings/stores', icon: 'i-lucide-store' },
     { label: 'Anslutningar', to: '/settings/connections', icon: 'i-lucide-plug' },
-    { label: 'Mappningar', to: '/settings/mappings', icon: 'i-lucide-link' }
+    { label: 'Mappningar', to: '/settings/mappings', icon: 'i-lucide-link' },
+    { label: 'Skannrar', to: '/settings/scanners', icon: 'i-lucide-scan-barcode' }
   ]
   if (me.value?.isAdmin) {
     items.push({ label: 'Ingredienser', to: '/settings/ingredients', icon: 'i-lucide-carrot' })

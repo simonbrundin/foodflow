@@ -4,6 +4,8 @@ export interface WillysCartItemInput {
   id?: string
   quantity: number
   unit: string
+  /** Uttryckligt antal förpackningar (skannade varor). Annars räknas det om från quantity/unit. */
+  packages?: number
   isChecked: boolean
   ingredientTypeName?: string | null
   storeProductName?: string | null
@@ -52,13 +54,27 @@ export function planWillysCart(items: WillysCartItemInput[], chainLabel = 'Willy
     }
 
     const productUnit = item.productUnit ?? ''
-    const packages = packagesNeeded(Number(item.quantity), item.unit, productUnit)
-    if (!packages) {
-      issues.push({
-        itemId: item.id,
-        message: `${label}: kan inte räkna om ${item.quantity} ${item.unit} till förpackningar av "${productUnit}"`
-      })
-      continue
+    let packages: number | null
+    if (item.packages !== undefined) {
+      packages = Number.isFinite(item.packages) && item.packages > 0
+        ? Math.ceil(item.packages)
+        : null
+      if (!packages) {
+        issues.push({
+          itemId: item.id,
+          message: `${label}: ogiltigt antal förpackningar (${item.packages})`
+        })
+        continue
+      }
+    } else {
+      packages = packagesNeeded(Number(item.quantity), item.unit, productUnit)
+      if (!packages) {
+        issues.push({
+          itemId: item.id,
+          message: `${label}: kan inte räkna om ${item.quantity} ${item.unit} till förpackningar av "${productUnit}"`
+        })
+        continue
+      }
     }
 
     desired.set(item.externalId, (desired.get(item.externalId) ?? 0) + packages)

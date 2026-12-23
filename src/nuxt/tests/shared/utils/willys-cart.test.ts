@@ -56,4 +56,22 @@ describe('planWillysCart', () => {
     expect(plan.desired.get('444')).toBe(1)
     expect(plan.desired.get('555')).toBe(1)
   })
+
+  it('använder uttryckligt antal förpackningar för skannade varor', () => {
+    const plan = planWillysCart([
+      {
+        id: 'scan-1',
+        quantity: 2,
+        unit: 'st',
+        packages: 2,
+        isChecked: false,
+        storeProductName: 'Ägg 10-pack',
+        productUnit: '10st',
+        externalId: '333'
+      }
+    ])
+
+    expect(plan.issues).toEqual([])
+    expect(plan.desired.get('333')).toBe(2)
+  })
 })

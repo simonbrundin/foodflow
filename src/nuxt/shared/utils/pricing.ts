@@ -96,6 +96,21 @@ export function calculateCartItemPricing(
   }
 }
 
+/**
+ * Pris för ett uttryckligt antal förpackningar (används av skannade varor där
+ * användaren anger antal förpackningar, till skillnad från receptens mängd).
+ * Samma förpackningsregler som calculateCartItemPricing.
+ */
+export function calculatePackagePricing(packages: number, product: PricedProduct): number {
+  if (!Number.isFinite(packages) || packages <= 0) return 0
+  const isWeighedLoose = Boolean(product.externalId?.endsWith('_KG'))
+  const pieceSize = isWeighedLoose ? parsePackageSize(product.unit) : null
+  if (pieceSize?.kind === 'weight') {
+    return roundPrice(packages * (pieceSize.amount / 1000) * product.pricePerKg)
+  }
+  return roundPrice(packages * product.price)
+}
+
 export function roundPrice(value: number): number {
   return Math.round(value * 100) / 100
 }

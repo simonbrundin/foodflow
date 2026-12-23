@@ -10,8 +10,12 @@ import type {
   IngredientType,
   ProductMapping,
   IngredientConversion,
-  Unit
+  Unit,
+  ScannerDevice,
+  PendingBarcodeScan,
+  ScannedItem
 } from '#shared/types'
+import { calculatePackagePricing } from '#shared/utils/pricing'
 
 // ============================================
 // JSON field parser helper
@@ -109,6 +113,8 @@ export function mapStoreProduct(row: Record<string, unknown>): StoreProduct {
     id: String(row.id),
     storeId: String(row.store_id),
     externalId: row.external_id ? String(row.external_id) : undefined,
+    priceLookupId: row.price_lookup_id ? String(row.price_lookup_id) : undefined,
+    gtin: row.gtin ? String(row.gtin) : undefined,
     storeName: row.store_name ? String(row.store_name) : undefined,
     name: String(row.name),
     brand: row.brand ? String(row.brand) : undefined,
@@ -279,6 +285,71 @@ export function mapShoppingCart(row: Record<string, unknown>, items: ShoppingCar
     items,
     status: String(row.status) as ShoppingCart['status'],
     totalPrice: Math.round(Number(row.total_price) * 100) / 100,
+    createdAt: new Date(String(row.created_at)),
+    updatedAt: new Date(String(row.updated_at))
+  }
+}
+
+// ============================================
+// Streckkodsskanning
+// ============================================
+
+export function mapScannerDevice(row: Record<string, unknown>): ScannerDevice {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    storeId: String(row.store_id),
+    storeName: row.store_name ? String(row.store_name) : undefined,
+    name: String(row.name ?? 'Skanner'),
+    createdAt: new Date(String(row.created_at)),
+    lastSeenAt: row.last_seen_at ? new Date(String(row.last_seen_at)) : undefined,
+    revokedAt: row.revoked_at ? new Date(String(row.revoked_at)) : undefined
+  }
+}
+
+export function mapPendingBarcodeScanRow(row: Record<string, unknown>): PendingBarcodeScan {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    storeId: String(row.store_id),
+    storeName: row.store_name ? String(row.store_name) : undefined,
+    deviceId: row.device_id ? String(row.device_id) : undefined,
+    deviceName: row.device_name ? String(row.device_name) : undefined,
+    gtin: String(row.gtin),
+    createdAt: new Date(String(row.created_at)),
+    updatedAt: new Date(String(row.updated_at))
+  }
+}
+
+export function mapScannedItem(row: Record<string, unknown>): ScannedItem {
+  const packages = Number(row.packages)
+  const product = {
+    id: String(row.store_product_id),
+    storeId: String(row.store_id),
+    externalId: row.external_id ? String(row.external_id) : undefined,
+    name: row.store_product_name ? String(row.store_product_name) : '',
+    unit: row.product_unit ? String(row.product_unit) : '',
+    price: Number(row.product_price ?? 0),
+    pricePerKg: Number(row.price_per_kg ?? 0),
+    inStock: true
+  }
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    storeId: String(row.store_id),
+    storeName: row.store_name ? String(row.store_name) : undefined,
+    ingredientTypeId: String(row.ingredient_type_id),
+    ingredientTypeName: String(row.ingredient_type_name ?? ''),
+    storeProductId: String(row.store_product_id),
+    storeProductName: String(row.store_product_name ?? ''),
+    externalId: product.externalId,
+    productUnit: row.product_unit ? String(row.product_unit) : undefined,
+    brand: row.brand ? String(row.brand) : undefined,
+    imageUrl: row.image_url ? String(row.image_url) : undefined,
+    gtin: row.gtin ? String(row.gtin) : undefined,
+    packages,
+    totalPrice: calculatePackagePricing(packages, product),
+    isChecked: Boolean(row.is_checked),
     createdAt: new Date(String(row.created_at)),
     updatedAt: new Date(String(row.updated_at))
   }

@@ -28,6 +28,9 @@ inköpslistan kan exporteras som text, Google Keep eller Markdown.
   produktsök och produktsynk.
 - 🔗 **Produktmappning** – Koppla ingredienser till specifika produkter per
   butik; förslag, bulk-import och export (JSON/CSV).
+- 📷 **Streckkodsskanner** – Koppla en läsare till din användare och skanna
+  förpackningar som slängs; kända streckkoder läggs i den beständiga listan
+  *Scannade varor* och okända mappas en gång under Inställningar → Skannrar.
 - 📥 **Receptimport** – Importera recept från URL (JSON-LD), batch och med
   AI-tolkning av inklistrad text.
 - 🔐 **Inloggning** – Zitadel OAuth 2.0 med PKCE.

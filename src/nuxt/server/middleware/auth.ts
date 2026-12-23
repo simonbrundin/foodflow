@@ -40,6 +40,12 @@ export default defineEventHandler(async (event) => {
     return
   }
 
+  // Skannern autentiseras med enhets-token i rutten själv (Authorization:
+  // Bearer <scanner-token>), inte med Zitadel-session.
+  if (path === '/api/scan') {
+    return
+  }
+
   if (SAFE_METHODS.has(event.method)) {
     return
   }

@@ -2,6 +2,7 @@
 import type { Store, StoreProduct } from '~/types'
 import { STORE_CHAINS } from '#shared/utils/store-chains'
 import { getErrorMessage } from '~/utils/errors'
+import PriceHistorySparkline from '~/components/store/PriceHistorySparkline.vue'
 
 const { data: stores, refresh: refreshStores } = await useFetch<Store[]>('/api/stores')
 
@@ -16,6 +17,40 @@ const isAddingStore = ref(false)
 const storeActionError = ref<string | null>(null)
 const isSyncing = ref(false)
 const syncMessage = ref('')
+const historyProductId = ref<string | null>(null)
+
+interface UnlinkedProduct {
+  id: string
+  externalId: string | null
+  priceLookupId: string | null
+  name: string
+  unit: string
+  price: number
+  chainId: string
+}
+
+interface BackfillCandidate {
+  externalId: string | null
+  priceLookupId: string | null
+  name: string
+  brand: string | null
+  unit: string
+  price: number
+  pricePerKg: number
+  inStock: boolean
+  confidence: number
+}
+
+interface BackfillItem {
+  product: UnlinkedProduct
+  candidates: BackfillCandidate[]
+  error?: string
+}
+
+const isSuggesting = ref(false)
+const backfillItems = ref<BackfillItem[]>([])
+const backfillMessage = ref('')
+const isLinkingProduct = ref<string | null>(null)
 
 // Chain colors
 const chainColors: Record<string, string> = {
@@ -42,6 +77,56 @@ function selectStore(store: Store) {
   selectedStore.value = store
   searchQuery.value = ''
   products.value = []
+  historyProductId.value = null
+  backfillItems.value = []
+  backfillMessage.value = ''
+}
+
+function toggleHistory(productId: string) {
+  historyProductId.value = historyProductId.value === productId ? null : productId
+}
+
+async function suggestProductCodes() {
+  if (!selectedStore.value) return
+  isSuggesting.value = true
+  backfillMessage.value = ''
+  storeActionError.value = null
+  try {
+    const result = await $fetch<{ totalUnlinked: number, products: BackfillItem[] }>(
+      `/api/stores/${selectedStore.value.id}/products/unlinked/suggestions`,
+      { method: 'POST', body: {} }
+    )
+    backfillItems.value = result.products
+    backfillMessage.value = result.totalUnlinked === 0
+      ? 'Alla mappade produkter har redan produktkoder.'
+      : `${result.products.length} produkter saknar produktkod.`
+  } catch (caughtError: unknown) {
+    storeActionError.value = getErrorMessage(caughtError, 'Kunde inte hämta produktkodsförslag')
+  } finally {
+    isSuggesting.value = false
+  }
+}
+
+async function linkProduct(item: BackfillItem, candidate: BackfillCandidate) {
+  isLinkingProduct.value = item.product.id
+  storeActionError.value = null
+  try {
+    const body: Record<string, string> = {}
+    if (candidate.externalId) body.externalId = candidate.externalId
+    if (candidate.priceLookupId) body.priceLookupId = candidate.priceLookupId
+    await $fetch(`/api/store-products/${item.product.id}/lookup`, {
+      method: 'PUT',
+      body
+    })
+    backfillItems.value = backfillItems.value.filter(entry => entry.product.id !== item.product.id)
+    backfillMessage.value = `Kopplade ${item.product.name} till ${candidate.name}`
+    if (searchQuery.value.trim()) await searchProducts()
+  } catch (caughtError: unknown) {
+    storeActionError.value = getErrorMessage(caughtError, 'Kunde inte spara produktkoden')
+    isLinkingProduct.value = null
+    return
+  }
+  isLinkingProduct.value = null
 }
 
 async function searchProducts() {
@@ -307,49 +392,128 @@ async function syncProducts() {
           <div
             v-for="product in products"
             :key="product.id"
-            class="flex items-center gap-3 rounded-lg border p-3"
+            class="rounded-lg border p-3"
           >
-            <div class="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-lg bg-gray-100">
-              <UIcon
-                v-if="!product.imageUrl"
-                name="i-lucide-package"
-                class="h-6 w-6 text-gray-400"
+            <div class="flex items-center gap-3">
+              <div class="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-lg bg-gray-100">
+                <UIcon
+                  v-if="!product.imageUrl"
+                  name="i-lucide-package"
+                  class="h-6 w-6 text-gray-400"
+                />
+                <img
+                  v-else
+                  :src="product.imageUrl"
+                  class="h-12 w-12 rounded-lg object-cover"
+                >
+              </div>
+
+              <div class="min-w-0 flex-1">
+                <p class="truncate font-medium text-gray-900">
+                  {{ product.name }}
+                </p>
+                <p class="text-sm text-gray-500">
+                  {{ product.brand || 'Ingen märke' }}
+                  <span
+                    v-if="product.category"
+                    class="text-gray-400"
+                  >• {{ product.category }}</span>
+                </p>
+              </div>
+
+              <div class="text-right">
+                <p class="font-medium text-gray-900">
+                  {{ formatPrice(product.price) }}
+                </p>
+                <p class="text-xs text-gray-500">
+                  {{ product.unit }}
+                </p>
+                <p class="text-sm font-medium text-emerald-600">
+                  {{ formatPrice(product.pricePerKg) }}/kg
+                </p>
+              </div>
+
+              <UButton
+                size="xs"
+                variant="ghost"
+                icon="i-lucide-chart-line"
+                aria-label="Visa prishistorik"
+                @click="toggleHistory(product.id)"
               />
-              <img
-                v-else
-                :src="product.imageUrl"
-                class="h-12 w-12 rounded-lg object-cover"
-              >
             </div>
-
-            <div class="min-w-0 flex-1">
-              <p class="truncate font-medium text-gray-900">
-                {{ product.name }}
-              </p>
-              <p class="text-sm text-gray-500">
-                {{ product.brand || 'Ingen märke' }}
-                <span
-                  v-if="product.category"
-                  class="text-gray-400"
-                >• {{ product.category }}</span>
-              </p>
-            </div>
-
-            <div class="text-right">
-              <p class="font-medium text-gray-900">
-                {{ formatPrice(product.price) }}
-              </p>
-              <p class="text-xs text-gray-500">
-                {{ product.unit }}
-              </p>
-              <p class="text-sm font-medium text-emerald-600">
-                {{ formatPrice(product.pricePerKg) }}/kg
-              </p>
-            </div>
+            <PriceHistorySparkline
+              v-if="historyProductId === product.id"
+              :product-id="product.id"
+              class="mt-3"
+            />
           </div>
         </div>
       </UCard>
     </div>
+
+    <!-- Saknade produktkoder -->
+    <UCard v-if="selectedStore">
+      <template #header>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-semibold text-gray-900">
+              Saknade produktkoder
+            </h2>
+            <p class="mt-1 text-sm text-gray-500">
+              Koppla mappade produkter som saknar kod så kan deras priser spåras dagligen.
+            </p>
+          </div>
+          <UButton
+            size="sm"
+            variant="outline"
+            icon="i-lucide-wand-2"
+            :loading="isSuggesting"
+            @click="suggestProductCodes"
+          >
+            Föreslå produktkoder
+          </UButton>
+        </div>
+      </template>
+      <div class="space-y-3">
+        <p v-if="backfillMessage" class="text-sm text-gray-600">
+          {{ backfillMessage }}
+        </p>
+        <p v-if="backfillItems.length === 0 && !backfillMessage" class="text-sm text-gray-500">
+          Tryck på knappen för att söka upp saknade produktkoder hos butiken.
+        </p>
+        <div
+          v-for="item in backfillItems"
+          :key="item.product.id"
+          class="rounded-lg border p-3"
+        >
+          <p class="font-medium text-gray-900">
+            {{ item.product.name }}
+            <span class="text-sm font-normal text-gray-500">({{ item.product.unit }})</span>
+          </p>
+          <p class="text-xs text-gray-500">
+            Nuvarande kod: {{ item.product.externalId || item.product.priceLookupId || 'saknas' }} · {{ formatPrice(item.product.price) }}
+          </p>
+          <p v-if="item.error" class="mt-2 text-xs text-amber-600">
+            {{ item.error }}
+          </p>
+          <div v-else-if="item.candidates.length > 0" class="mt-2 flex flex-wrap gap-2">
+            <UButton
+              v-for="candidate in item.candidates"
+              :key="`${candidate.externalId ?? ''}-${candidate.priceLookupId ?? ''}-${candidate.name}`"
+              size="xs"
+              variant="outline"
+              :loading="isLinkingProduct === item.product.id"
+              @click="linkProduct(item, candidate)"
+            >
+              {{ candidate.name }} · {{ candidate.unit }} · {{ formatPrice(candidate.price) }} · {{ Math.round(candidate.confidence * 100) }}%
+            </UButton>
+          </div>
+          <p v-else class="mt-2 text-xs text-gray-500">
+            Inga matchande förslag hittades.
+          </p>
+        </div>
+      </div>
+    </UCard>
 
     <!-- Empty state for stores -->
     <UCard v-if="!stores || stores.length === 0">

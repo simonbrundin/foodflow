@@ -37,6 +37,10 @@ RUN pnpm run build
 FROM node:lts-alpine AS production
 WORKDIR /app
 
+# Chromium används av den automatiska ICA-cookie-refreshen (server/utils/ica-session.ts).
+RUN apk add --no-cache chromium font-liberation ttf-dejavu \
+    && rm -rf /var/cache/apk/*
+
 USER node
 
 # Kopiera bara det som behövs för runtime
@@ -46,5 +50,6 @@ EXPOSE 3000
 
 ENV HOST=0.0.0.0
 ENV PORT=3000
+ENV CHROMIUM_PATH=/usr/bin/chromium
 
 CMD ["node", "server/index.mjs"]

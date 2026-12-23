@@ -36,6 +36,7 @@ describe('parseWillysProducts', () => {
     }
     const products = parseWillysProducts(payload, 1)
     expect(products).toHaveLength(1)
+    expect(products[0]?.gtin).toBeUndefined()
     expect(products[0]).toMatchObject({
       externalId: '123',
       name: 'Mjölk 3%',
@@ -75,6 +76,7 @@ describe('parseCoopProducts', () => {
     const products = parseCoopProducts(payload)
     expect(products[0]).toMatchObject({
       externalId: '7300156581006',
+      gtin: '07300156581006',
       name: 'Standardmjölk Längre Hållbarhet',
       brand: 'Coop',
       category: 'Standardmjölk',
@@ -120,5 +122,51 @@ describe('parseIcaProducts', () => {
       pricePerKg: 14.6,
       inStock: true
     })
+  })
+})
+
+describe('GTIN från butikssvar', () => {
+  it('plockar GTIN ur Axfoods bild-URL när ean-fält saknas', () => {
+    const payload = {
+      results: [
+        {
+          name: 'Mjölk 3%',
+          priceValue: 17.5,
+          displayVolume: '1,5l',
+          code: '123',
+          image: { url: 'https://assets.axfood.se/image/upload/f_auto,t_200/07340083443886_C1L1_s05' }
+        }
+      ]
+    }
+    const products = parseWillysProducts(payload, 1)
+    expect(products[0]?.gtin).toBe('07340083443886')
+  })
+
+  it('använder raw.gtin eller raw.ean för ICA', () => {
+    const payload = {
+      productGroups: [
+        {
+          decoratedProducts: [
+            {
+              name: 'ICA Mjölk',
+              price: 21.9,
+              packSizeDescription: '1,5 l',
+              productId: 'prod-uuid-1',
+              ean: '7300156581006'
+            },
+            {
+              name: 'ICA Pasta',
+              price: 22.9,
+              packSizeDescription: '400 g',
+              productId: 'prod-uuid-2',
+              gtin: '07340083443886'
+            }
+          ]
+        }
+      ]
+    }
+    const products = parseIcaProducts(payload)
+    expect(products[0]?.gtin).toBe('07300156581006')
+    expect(products[1]?.gtin).toBe('07340083443886')
   })
 })

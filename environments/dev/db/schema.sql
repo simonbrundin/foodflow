@@ -97,6 +97,8 @@ CREATE TABLE IF NOT EXISTS store_products (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     store_id UUID NOT NULL REFERENCES stores(id),
     external_id TEXT,
+    price_lookup_id TEXT,
+    gtin TEXT,
     name TEXT NOT NULL,
     brand TEXT,
     category TEXT,
@@ -221,11 +223,119 @@ CREATE TABLE IF NOT EXISTS shopping_cart_items (
     notes TEXT
 );
 
+
+-- =====================================================================
+-- Streckkodsskanning
+-- =====================================================================
+
+-- Streckkodsläsare kopplade till en användare och butik. Enhetens bearer-token
+-- lagras bara som SHA-256-hash; klartexten visas en gång vid skapande/rotation.
+CREATE TABLE IF NOT EXISTS scanner_devices (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id TEXT NOT NULL,
+    store_id UUID NOT NULL REFERENCES stores(id),
+    name TEXT NOT NULL DEFAULT 'Skanner',
+    token_hash TEXT NOT NULL,
+    last_seen_at TIMESTAMP WITH TIME ZONE,
+    revoked_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Inlärda streckkodsmappningar: GTIN -> ingredienstyp + butiksprodukt per
+-- butik. Skapas när en okänd streckkod mappas i UI:t eller automatiskt när
+-- butiksprodukten redan har en GTIN och en produktmappning.
+CREATE TABLE IF NOT EXISTS barcode_mappings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    gtin TEXT NOT NULL,
+    store_id UUID NOT NULL REFERENCES stores(id),
+    ingredient_type_id UUID NOT NULL REFERENCES ingredient_types(id),
+    store_product_id UUID NOT NULL REFERENCES store_products(id),
+    created_by_user_id TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE (gtin, store_id)
+);
+
+-- Beständig "att köpa"-lista för skannade förpackningar. Överlever att
+-- veckans varukorg genereras om. packages = antal förpackningar av produkten.
+CREATE TABLE IF NOT EXISTS scanned_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id TEXT NOT NULL,
+    store_id UUID NOT NULL REFERENCES stores(id),
+    ingredient_type_id UUID NOT NULL REFERENCES ingredient_types(id),
+    store_product_id UUID NOT NULL REFERENCES store_products(id),
+    gtin TEXT,
+    packages INTEGER NOT NULL DEFAULT 1 CHECK (packages > 0),
+    is_checked BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Logg över varje skanning. status pending = okänd streckkod som väntar på
+-- mappning i UI:t; ignored = användaren har valt att ignorera streckkoden.
+CREATE TABLE IF NOT EXISTS barcode_scans (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id TEXT NOT NULL,
+    device_id UUID REFERENCES scanner_devices(id) ON DELETE SET NULL,
+    store_id UUID NOT NULL REFERENCES stores(id),
+    gtin TEXT NOT NULL,
+    idempotency_key TEXT,
+    status TEXT NOT NULL CHECK (status IN ('added', 'pending', 'ignored')),
+    store_product_id UUID REFERENCES store_products(id),
+    ingredient_type_id UUID REFERENCES ingredient_types(id),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
     description TEXT,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- =====================================================================
+-- Prishistorik
+-- =====================================================================
+
+-- En rad per butiksprodukt och dag (idempotent snapshot). captured_on är
+-- datum i Europe/Stockholm så en dag får ett tydligt pris även om jobbet
+-- körs över midnatt UTC.
+CREATE TABLE IF NOT EXISTS product_price_history (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    store_product_id UUID NOT NULL REFERENCES store_products(id) ON DELETE CASCADE,
+    price REAL NOT NULL,
+    original_price REAL,
+    price_per_kg REAL,
+    price_per_liter REAL,
+    in_stock BOOLEAN NOT NULL DEFAULT true,
+    captured_on DATE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE (store_product_id, captured_on)
+);
+
+-- Logg över varje prisspårningskörning (daglig eller manuell) så schemat
+-- kan köras en gång per dag och felsökning syns i databasen.
+CREATE TABLE IF NOT EXISTS price_scrape_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    started_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMP WITH TIME ZONE,
+    status TEXT NOT NULL DEFAULT 'running'
+        CHECK (status IN ('running', 'succeeded', 'partial', 'failed')),
+    products_checked INTEGER NOT NULL DEFAULT 0,
+    products_updated INTEGER NOT NULL DEFAULT 0,
+    errors JSONB NOT NULL DEFAULT '[]',
+    error_message TEXT
+);
+
+-- Automatiskt förnyade WAF-cookies/sessioner per kedja (t.ex. ICA).
+-- Cookien är kortlivad och uppdateras av prisspårningen när svaret blir en
+-- WAF-challenge; inget manuellt secret behövs.
+CREATE TABLE IF NOT EXISTS store_scrape_sessions (
+    chain_id TEXT PRIMARY KEY,
+    cookie TEXT NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 -- =====================================================================
@@ -251,3 +361,13 @@ CREATE INDEX IF NOT EXISTS idx_ingredient_conversions_ingredient ON ingredient_c
 CREATE INDEX IF NOT EXISTS idx_shopping_carts_user_created ON shopping_carts(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_week_plan_recipes_position ON week_plan_recipes(week_plan_id, day_of_week, meal_type, position);
 CREATE INDEX IF NOT EXISTS idx_week_plan_recipes_leftover_source ON week_plan_recipes(leftover_source_id);
+CREATE INDEX IF NOT EXISTS idx_store_products_gtin ON store_products(gtin) WHERE gtin IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_scanner_devices_token_hash ON scanner_devices(token_hash);
+CREATE INDEX IF NOT EXISTS idx_scanner_devices_user ON scanner_devices(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_barcode_mappings_store_product ON barcode_mappings(store_product_id);
+CREATE INDEX IF NOT EXISTS idx_scanned_items_user_store ON scanned_items(user_id, store_id, is_checked);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_barcode_scans_pending_unique ON barcode_scans(user_id, store_id, gtin) WHERE status = 'pending';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_barcode_scans_idempotency_unique ON barcode_scans(device_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_barcode_scans_user_status ON barcode_scans(user_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_product_price_history_product_date ON product_price_history(store_product_id, captured_on DESC);
+CREATE INDEX IF NOT EXISTS idx_price_scrape_runs_started ON price_scrape_runs(started_at DESC);

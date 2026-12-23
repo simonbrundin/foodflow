@@ -136,6 +136,11 @@ Värt att notera:
   en egen rad i veckoplanen (självreferens, `ON DELETE CASCADE`).
 - `shopping_cart_items.is_checked` = köpt-markering, `is_resolved` = om
   produkten är vald, `is_optional` = valfri ingrediens.
+- `store_products.gtin` = kanonisk GTIN/EAN för streckkodsuppslagning.
+- `scanner_devices` = läsare kopplade till `user_id` + `store_id` med hashade
+  bearer-tokens; `barcode_mappings` = GTIN → ingrediens + butiksprodukt per
+  butik; `scanned_items` = beständig "att köpa"-lista från skannern;
+  `barcode_scans` = logg och mappningskö (`pending` / `added` / `ignored`).
 - `week_plans` har ett unikt index på `(year, week_number)`.
 
 ## Behörigheter och inloggning
@@ -147,7 +152,8 @@ Värt att notera:
 - **Servermiddleware** (`server/middleware/auth.ts`) skyddar skrivande
   API-anrop (`POST`/`PUT`/`PATCH`/`DELETE`) med `requireUserSession`. Läsning
   (`GET`) är öppen så att SSR, readiness-probe och hydration fungerar.
-  Undantag finns för `/api/auth/`, `/api/_auth/` och de två POST-sökningarna
+  Undantag finns för `/api/auth/`, `/api/_auth/`, de två POST-sökningarna och
+  `POST /api/scan` (eget bearer-token för läsare)
   `/api/stores/search` och `/api/ingredient-types/search`.
 - I `NODE_ENV=development` hoppas båda kontrollerna över.
 

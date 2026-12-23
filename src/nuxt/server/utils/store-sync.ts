@@ -1,8 +1,11 @@
 import type { StoreChainId } from '#shared/utils/store-chains'
+import { normalizeGtin, extractGtinFromText } from '#shared/utils/gtin'
 import { DEFAULT_ICA_STORE_ID } from './ica-client'
 
 export interface SyncedProduct {
   externalId?: string
+  priceLookupId?: string
+  gtin?: string
   name: string
   brand?: string
   category?: string
@@ -24,6 +27,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function asString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+/**
+ * Plocka fram en normaliserad GTIN ur ett butikssvar. Föredrar explicita
+ * fält och faller tillbaka på bild-URL:en (Axfood lägger EAN i filnamnet).
+ */
+function extractProductGtin(raw: Record<string, unknown>, imageUrl?: string): string | undefined {
+  for (const value of [raw.gtin, raw.ean, raw.barcode]) {
+    const str = asString(value)
+    if (!str) continue
+    const normalized = normalizeGtin(str)
+    if (normalized) return normalized
+  }
+  return extractGtinFromText(imageUrl) ?? undefined
 }
 
 export function parsePrice(value: unknown): number | undefined {
@@ -53,6 +70,7 @@ export function parseWillysProducts(payload: unknown, limit = 50): SyncedProduct
     if (raw.outOfStock === true) inStock = false
     const product: SyncedProduct = {
       externalId: asString(raw.code),
+      gtin: extractProductGtin(raw, image),
       name,
       brand: asString(raw.manufacturer),
       category: asString(payload.categoryName),
@@ -109,14 +127,16 @@ export function parseCoopProducts(payload: unknown, limit = 50): SyncedProduct[]
     const ean = asString(raw.ean)
     const id = asString(raw.id)
     const externalId = ean ?? id
+    const imageUrl = asString(raw.imageUrl)
     const product: SyncedProduct = {
       externalId,
+      gtin: extractProductGtin(raw, imageUrl),
       name,
       brand: asString(raw.manufacturerName),
       category,
       price,
       unit: formatCoopUnit(size, packageUnit),
-      imageUrl: asString(raw.imageUrl),
+      imageUrl,
       productUrl: externalId ? `https://www.coop.se/handla/varor/produkt-${externalId}/` : undefined,
       inStock: raw.availableOnline !== false,
       pricePerKg: compare
@@ -149,9 +169,15 @@ export function parseIcaProducts(payload: unknown, limit = 50): SyncedProduct[] 
       if (!name || price === undefined) continue
       const unitPrice = parseStructuredPrice(raw.unitPrice)
       const image = isRecord(raw.image) ? asString(raw.image.url) : asString(raw.imageUrl)
-      const externalId = asString(raw.productId) ?? asString(raw.retailerProductId) ?? asString(raw.id)
+      const productId = asString(raw.productId)
+      const retailerProductId = asString(raw.retailerProductId)
+      const externalId = productId ?? retailerProductId ?? asString(raw.id)
       const product: SyncedProduct = {
         externalId,
+        // Handla-varukorgen kräver productId (UUID) i external_id, men
+        // produktdetaljer/pris slås upp med retailerProductId.
+        priceLookupId: retailerProductId,
+        gtin: extractProductGtin(raw, image),
         name,
         brand: asString(raw.brand) ?? asString(raw.brandName),
         category: asString(raw.category),

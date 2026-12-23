@@ -18,6 +18,8 @@
 - [willys-cart](willys-cart.md) - Willys-varukorg (fyll butikens varukorg)
 - [ica-cart](ica-cart.md) - ICA-varukorg (fyll Handlas varukorg)
 - [user-store-accounts](user-store-accounts.md) - Butikskonton per användare
+- [barcode-scanner](barcode-scanner.md) - Streckkodsskanning och beständig inköpslista
+- [price-history](price-history.md) - Prishistorik och daglig prisspårning
 <!-- /index -->
 
 ## Mappstruktur
@@ -36,7 +38,9 @@ specs/
 ├── custom-units-per-recipe.md  # Enheter per recept
 ├── zitadel-auth.md     # Inloggning
 ├── ica-cart.md         # ICA-varukorg
-└── willys-cart.md      # Willys-varukorg
+├── willys-cart.md      # Willys-varukorg
+├── barcode-scanner.md  # Streckkodsskanning
+└── price-history.md    # Prishistorik
 ```
 
 ## Status-översikt
@@ -56,3 +60,5 @@ specs/
 | willys-cart | implemented | Fyller Willys-varukorgen via ren HTTP och skickar till willys.se/varukorg för utcheckning |
 | ica-cart | implemented | Fyller ICA Handlas varukorg via ren HTTP (IMS-inloggning) och skickar till handla.ica.se för utcheckning |
 | user-store-accounts | implemented | Per-användare butikskonton (ICA, Willys), krypterat lagrade, används av varukorgspushen |
+| price-history | in-progress | Dagliga prissnapshot (Willys/Hemköp/Coop/ICA), prishistorik-API + sparkline, backfill av produktkoder |
+| barcode-scanner | implemented | Streckkodsskanning med enhets-token, GTIN-uppslagning, mappningskö och beständig "att köpa"-lista |
