@@ -200,6 +200,11 @@ DELETE /api/mappings/:id                        # Ta bort mappning (delad kräve
   `product_mappings`/`user_product_mappings`, `selectProductForIngredient`,
   kandidering i `cart/generate` och `recipes/:id/price`, UI i `ProductMapper`
   och `/settings/mappings`. Enhetstester i `tests/shared/utils/product-selection.test.ts`.
+- 2026-12-23 (live): Mergad som `f074a7aa`; CI 51334638422 grön; bot-PR #59
+  (merge `d2d2b2c3`) satte image `sha256:1734323fba480767dbf8ac663408a136a2c58437345a434aaec1ba6738d79a23`.
+  Atlas applicerade `auto_select_cheapest` på båda mappningstabellerna; nuxt-app
+  och rust-api 2/2 redo; `/api/health` 200; `/api/mappings` returnerar
+  `autoSelectCheapest` för alla 89 mappningar.
 - 2026-12-19: Delade mappningar (admin-only ändringar) + personliga mappningar per Zitadel-användare
   (`user_product_mappings`). Täckningskort visar delade standardmappningar per butik; saknade
   ingredienser listas för admin. Personliga mappningar används före delade i varukorg och pris.
