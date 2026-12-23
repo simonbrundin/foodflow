@@ -2,6 +2,7 @@ import { query } from '~/server/utils/db'
 import { mapRecipe } from '~/server/utils/mappers'
 import { getOptionalSessionUser } from '~/server/utils/authz'
 import { calculateIngredientPrice } from '#shared/utils/pricing'
+import { selectProductForIngredient } from '#shared/utils/product-selection'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -97,26 +98,34 @@ export default defineEventHandler(async (event) => {
   // Get mappings and products for the target store. Personliga mappningar
   // för användaren prioriteras före delade mappningar.
   interface PriceMappingRow {
+    id: string
     ingredient_type_id: string
     store_product_id: string
     product_name: string
     product_price: number
     product_unit: string
     product_price_per_kg: number
+    product_external_id: string | null
+    product_in_stock: boolean
     is_default: boolean
+    auto_select_cheapest: boolean
     priority: number
   }
 
   const sharedMappings = await query<PriceMappingRow>(`
     SELECT 
+      pm.id,
       pm.ingredient_type_id,
       pm.store_product_id,
       pm.is_default,
+      pm.auto_select_cheapest,
       pm.priority,
       sp.name as product_name,
       sp.price as product_price,
       sp.unit as product_unit,
-      sp.price_per_kg as product_price_per_kg
+      sp.price_per_kg as product_price_per_kg,
+      sp.external_id as product_external_id,
+      sp.in_stock as product_in_stock
     FROM product_mappings pm
     LEFT JOIN store_products sp ON pm.store_product_id = sp.id
     WHERE pm.ingredient_type_id = ANY($1)
@@ -127,14 +136,18 @@ export default defineEventHandler(async (event) => {
   const personalMappings = userId
     ? await query<PriceMappingRow>(`
         SELECT 
+          pm.id,
           pm.ingredient_type_id,
           pm.store_product_id,
           pm.is_default,
+          pm.auto_select_cheapest,
           pm.priority,
           sp.name as product_name,
           sp.price as product_price,
           sp.unit as product_unit,
-          sp.price_per_kg as product_price_per_kg
+          sp.price_per_kg as product_price_per_kg,
+          sp.external_id as product_external_id,
+          sp.in_stock as product_in_stock
         FROM user_product_mappings pm
         LEFT JOIN store_products sp ON pm.store_product_id = sp.id
         WHERE pm.ingredient_type_id = ANY($1)
@@ -144,12 +157,22 @@ export default defineEventHandler(async (event) => {
       `, [ingredientTypeIds, targetStoreId, userId])
     : []
 
-  // Group mappings by ingredient type ID (take the best one for each)
-  const mappingByIngredientType = new Map<string, PriceMappingRow>()
-  for (const m of [...personalMappings, ...sharedMappings]) {
-    if (!mappingByIngredientType.has(m.ingredient_type_id)) {
-      mappingByIngredientType.set(m.ingredient_type_id, m)
-    }
+  const personalByIngredient = new Map<string, PriceMappingRow[]>()
+  for (const mapping of personalMappings) {
+    const list = personalByIngredient.get(mapping.ingredient_type_id) ?? []
+    list.push(mapping)
+    personalByIngredient.set(mapping.ingredient_type_id, list)
+  }
+  const sharedByIngredient = new Map<string, PriceMappingRow[]>()
+  for (const mapping of sharedMappings) {
+    const list = sharedByIngredient.get(mapping.ingredient_type_id) ?? []
+    list.push(mapping)
+    sharedByIngredient.set(mapping.ingredient_type_id, list)
+  }
+  const effectiveMappings = (ingredientTypeId: string): PriceMappingRow[] => {
+    const personal = personalByIngredient.get(ingredientTypeId)
+    if (personal && personal.length > 0) return personal
+    return sharedByIngredient.get(ingredientTypeId) ?? []
   }
 
   // Calculate total price
@@ -159,21 +182,47 @@ export default defineEventHandler(async (event) => {
 
   for (const ingredient of recipe.ingredients) {
     if (!ingredient.ingredientTypeId) continue
+    const quantity = (ingredient.amount || 1) * (requestedServings / recipe.servings)
+    const unit = ingredient.unitId || 'st'
+    const ingredientMappings = effectiveMappings(ingredient.ingredientTypeId)
+    const defaultMapping = ingredientMappings[0]
+    let mapping = defaultMapping
 
-    const mapping = mappingByIngredientType.get(ingredient.ingredientTypeId)
+    if (defaultMapping && ingredientMappings.some(m => m.auto_select_cheapest) && ingredientMappings.length > 1) {
+      const candidates = ingredientMappings
+        .filter(m => m.product_price !== null && m.product_price !== undefined && Boolean(m.product_name))
+        .map(m => ({
+          id: m.store_product_id,
+          storeId: targetStoreId!,
+          externalId: m.product_external_id ?? undefined,
+          name: m.product_name,
+          price: Number(m.product_price),
+          unit: m.product_unit || 'st',
+          pricePerKg: Number(m.product_price_per_kg) || 0,
+          inStock: m.product_in_stock !== false
+        }))
+      const selection = selectProductForIngredient(quantity, unit, candidates, {
+        preferredProductId: defaultMapping.store_product_id,
+        totalPrice: (qty, qtyUnit, product) => calculateIngredientPrice(qty, qtyUnit, product)
+      })
+      if (selection) {
+        mapping = ingredientMappings.find(m => m.store_product_id === selection.product.id) ?? mapping
+      }
+    }
 
     if (mapping && mapping.product_price) {
       const price = calculateIngredientPrice(
-        (ingredient.amount || 1) * (requestedServings / recipe.servings),
-        ingredient.unitId || 'st',
+        quantity,
+        unit,
         {
           id: mapping.store_product_id,
           storeId: targetStoreId!,
+          externalId: mapping.product_external_id ?? undefined,
           name: mapping.product_name,
           price: Number(mapping.product_price),
           unit: mapping.product_unit || 'st',
           pricePerKg: Number(mapping.product_price_per_kg) || 0,
-          inStock: true
+          inStock: mapping.product_in_stock !== false
         }
       )
 

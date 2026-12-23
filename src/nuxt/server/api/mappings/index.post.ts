@@ -10,6 +10,7 @@ interface CreateMappingBody {
   storeId?: unknown
   storeProductId?: unknown
   isDefault?: unknown
+  autoSelectCheapest?: unknown
   priority?: unknown
   notes?: unknown
   scope?: unknown
@@ -64,6 +65,15 @@ export default defineEventHandler(async (event) => {
   }
 
   const isDefault = body?.isDefault === undefined ? true : body.isDefault === true
+  let hasAutoSelectCheapest = false
+  let autoSelectCheapest = false
+  if (body?.autoSelectCheapest !== undefined) {
+    if (typeof body.autoSelectCheapest !== 'boolean') {
+      throw createError({ statusCode: 400, message: 'autoSelectCheapest must be a boolean' })
+    }
+    hasAutoSelectCheapest = true
+    autoSelectCheapest = body.autoSelectCheapest
+  }
   const parsedPriority = Number(body?.priority)
   const priority = Number.isFinite(parsedPriority) ? parsedPriority : 0
   const notes = typeof body?.notes === 'string' && body.notes.trim() ? body.notes.trim() : null
@@ -113,6 +123,24 @@ export default defineEventHandler(async (event) => {
       RETURNING id
     `, [randomUUID(), userId, ingredientTypeId, storeId, storeProductId, isDefault, priority, notes, now])
     mappingId = rows[0]?.id
+  }
+
+  // Auto-valet är en inställning per ingrediens/butik (och scope/användare),
+  // så alla mappningar i gruppen får samma flagga.
+  if (hasAutoSelectCheapest) {
+    if (scope === 'shared') {
+      await execute(`
+        UPDATE product_mappings
+        SET auto_select_cheapest = $1, updated_at = $2
+        WHERE ingredient_type_id = $3 AND store_id = $4
+      `, [autoSelectCheapest, now, ingredientTypeId, storeId])
+    } else {
+      await execute(`
+        UPDATE user_product_mappings
+        SET auto_select_cheapest = $1, updated_at = $2
+        WHERE user_id = $3 AND ingredient_type_id = $4 AND store_id = $5
+      `, [autoSelectCheapest, now, userId, ingredientTypeId, storeId])
+    }
   }
 
   const mapping = mappingId ? await fetchProductMappingByIdForUser(mappingId, userId) : null

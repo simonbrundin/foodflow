@@ -31,6 +31,8 @@ const existingMappings = ref<ProductMapping[]>([])
 const isSaving = ref(false)
 const saveError = ref('')
 const scope = ref<'shared' | 'personal'>(props.isAdmin ? 'shared' : 'personal')
+const makeDefault = ref(true)
+const autoSelectCheapest = ref(false)
 const scopeOptions = [
   { label: 'Delad standardmappning (alla användare)', value: 'shared' },
   { label: 'Min personliga mappning (bara jag)', value: 'personal' }
@@ -39,6 +41,19 @@ const storeOptions = computed(() => props.stores.map(store => ({
   label: store.name,
   value: store.id
 })))
+
+const storeScopeMappings = computed(() =>
+  existingMappings.value.filter(mapping =>
+    mapping.storeId === selectedStoreId.value && mapping.scope === scope.value
+  )
+)
+const hasExistingInScope = computed(() => storeScopeMappings.value.length > 0)
+
+watch([selectedStoreId, scope, existingMappings], () => {
+  const list = storeScopeMappings.value
+  autoSelectCheapest.value = list.some(mapping => mapping.autoSelectCheapest)
+  makeDefault.value = list.length === 0
+}, { immediate: true })
 
 let searchRequestId = 0
 let mappingsRequestId = 0
@@ -104,7 +119,8 @@ async function saveMapping() {
         ingredientTypeId: props.ingredientType.id,
         storeId: selectedStoreId.value,
         storeProductId: selectedProduct.value.id,
-        isDefault: true,
+        isDefault: makeDefault.value,
+        autoSelectCheapest: autoSelectCheapest.value,
         scope: scope.value
       }
     })
@@ -247,8 +263,53 @@ function clearSearchError() {
               >
                 Standard
               </UBadge>
+              <UBadge
+                v-else
+                color="gray"
+                variant="subtle"
+                size="sm"
+              >
+                Alternativ
+              </UBadge>
+              <UBadge
+                v-if="mapping.isDefault && mapping.autoSelectCheapest"
+                color="emerald"
+                variant="subtle"
+                size="sm"
+              >
+                Billigast automatiskt
+              </UBadge>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Standard / auto-val -->
+      <div class="mb-4 space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <p class="text-sm font-medium text-gray-700">
+              Standardmappning
+            </p>
+            <p class="text-xs text-gray-500">
+              Standard används som fallback om auto-valet är av eller inget alternativ är billigare.
+            </p>
+          </div>
+          <USwitch
+            v-model="makeDefault"
+            :disabled="!hasExistingInScope"
+          />
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <p class="text-sm font-medium text-gray-700">
+              Välj billigast automatiskt
+            </p>
+            <p class="text-xs text-gray-500">
+              Jämför alla mappade alternativ för ingrediensen i butiken och köp den som ger lägst pris för behövda mängden.
+            </p>
+          </div>
+          <USwitch v-model="autoSelectCheapest" />
         </div>
       </div>
 

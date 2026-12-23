@@ -223,6 +223,7 @@ export interface ProductMapping {
   pricePerKg?: number
   productUnit?: string
   isDefault: boolean
+  autoSelectCheapest: boolean
   priority: number
   notes?: string
   createdAt: Date

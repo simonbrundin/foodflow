@@ -1,8 +1,15 @@
 import { createError, defineEventHandler, readBody } from 'h3'
 import { query, queryOne } from '~/server/utils/db'
-import { getIngredientTypes, getStoreMappings, getStoreProducts, type MappedStoreProduct } from '~/server/utils/cart-helpers'
+import {
+  getIngredientTypes,
+  getStoreMappings,
+  getStoreProducts,
+  type MappedStoreProduct,
+  type ProductMappingRow
+} from '~/server/utils/cart-helpers'
 import { requireSessionUser } from '~/server/utils/authz'
 import { calculateCartItemPricing } from '#shared/utils/pricing'
+import { selectProductForIngredient } from '#shared/utils/product-selection'
 import {
   aggregateIngredients,
   type AggregatedIngredient,
@@ -188,11 +195,7 @@ async function fetchWeekPlanIngredients(
 
 function buildCartResponse(
   ingredientMap: Map<string, AggregatedIngredient>,
-  mappings: Array<{
-    ingredient_type_id: string
-    ingredient_type_name: string
-    store_product_id: string
-  }>,
+  mappings: ProductMappingRow[],
   products: MappedStoreProduct[],
   ingredientTypes: Array<{ id: string, name: string, category: string }>,
   weekPlan: Record<string, unknown>,
@@ -205,44 +208,77 @@ function buildCartResponse(
 
   for (const { ingredientTypeId, amount, unit, notes, sources } of ingredientMap.values()) {
     const ingType = ingredientTypes.find(i => i.id === ingredientTypeId)
-    const mapping = mappings.find(m => m.ingredient_type_id === ingredientTypeId)
+    const ingredientMappings = mappings.filter(m => m.ingredient_type_id === ingredientTypeId)
+    const mapping = ingredientMappings[0]
 
     if (mapping) {
-      const product = products.find(p => p.id === mapping.store_product_id)
+      const candidateProducts = new Map<string, MappedStoreProduct>()
+      for (const candidate of ingredientMappings) {
+        const product = products.find(p => p.id === candidate.store_product_id)
+        if (product) candidateProducts.set(product.id, product)
+      }
+      const defaultProduct = products.find(p => p.id === mapping.store_product_id)
+        ?? candidateProducts.values().next().value
+      let product = defaultProduct
 
       if (product) {
-        const { totalPrice: roundedTotal } = calculateCartItemPricing(
-          amount,
-          unit,
-          {
-            id: product.id,
-            storeId: product.storeId,
-            externalId: product.externalId,
-            name: product.name,
-            brand: product.brand,
-            unit: product.unit,
-            price: product.price,
-            pricePerKg: product.pricePerKg,
-            inStock: true
+        if (candidateProducts.size > 1 && ingredientMappings.some(m => m.auto_select_cheapest)) {
+          const candidates = [...candidateProducts.values()]
+          const selection = selectProductForIngredient(
+            amount,
+            unit,
+            candidates.map(item => ({
+              id: item.id,
+              storeId: item.storeId,
+              externalId: item.externalId,
+              name: item.name,
+              brand: item.brand,
+              unit: item.unit,
+              price: item.price,
+              pricePerKg: item.pricePerKg,
+              inStock: item.inStock
+            })),
+            { preferredProductId: defaultProduct?.id ?? mapping.store_product_id }
+          )
+          if (selection) {
+            product = candidates.find(item => item.id === selection.product.id) ?? product
           }
-        )
+        }
 
-        mappedIngredients.push({
-          ingredientTypeId,
-          ingredientTypeName: ingType?.name ?? mapping.ingredient_type_name,
-          category: ingType?.category ?? '',
-          amount,
-          unit,
-          notes,
-          storeProductId: product.id,
-          storeProductName: product.name,
-          brand: product.brand,
-          price: product.price,
-          totalPrice: roundedTotal,
-          sources
-        })
+        if (product) {
+          const { totalPrice: roundedTotal } = calculateCartItemPricing(
+            amount,
+            unit,
+            {
+              id: product.id,
+              storeId: product.storeId,
+              externalId: product.externalId,
+              name: product.name,
+              brand: product.brand,
+              unit: product.unit,
+              price: product.price,
+              pricePerKg: product.pricePerKg,
+              inStock: true
+            }
+          )
 
-        totalPrice += roundedTotal
+          mappedIngredients.push({
+            ingredientTypeId,
+            ingredientTypeName: ingType?.name ?? mapping.ingredient_type_name,
+            category: ingType?.category ?? '',
+            amount,
+            unit,
+            notes,
+            storeProductId: product.id,
+            storeProductName: product.name,
+            brand: product.brand,
+            price: product.price,
+            totalPrice: roundedTotal,
+            sources
+          })
+
+          totalPrice += roundedTotal
+        }
       }
     } else {
       unmappedIngredients.push({

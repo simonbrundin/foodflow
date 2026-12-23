@@ -22,6 +22,8 @@ export default defineEventHandler(async (event) => {
   let priority: number | null = null
   let hasNotes = false
   let notesValue: string | null = null
+  let hasAutoSelectCheapest = false
+  let autoSelectCheapest = false
 
   if (body.storeProductId !== undefined) {
     const value = typeof body.storeProductId === 'string' ? body.storeProductId.trim() : ''
@@ -62,7 +64,21 @@ export default defineEventHandler(async (event) => {
       : null
   }
 
-  if (storeProductId === null && isDefault === null && priority === null && !hasNotes) {
+  if (body.autoSelectCheapest !== undefined) {
+    if (typeof body.autoSelectCheapest !== 'boolean') {
+      throw createError({ statusCode: 400, message: 'autoSelectCheapest must be a boolean' })
+    }
+    hasAutoSelectCheapest = true
+    autoSelectCheapest = body.autoSelectCheapest
+  }
+
+  if (
+    storeProductId === null
+    && isDefault === null
+    && priority === null
+    && !hasNotes
+    && !hasAutoSelectCheapest
+  ) {
     throw createError({
       statusCode: 400,
       message: 'No fields to update'
@@ -105,6 +121,22 @@ export default defineEventHandler(async (event) => {
           updated_at = NOW()
       WHERE id = $6::uuid
     `, [storeProductId, isDefault, priority, hasNotes, notesValue, id])
+  }
+
+  if (hasAutoSelectCheapest) {
+    if (target.scope === 'shared') {
+      await execute(`
+        UPDATE product_mappings
+        SET auto_select_cheapest = $1, updated_at = NOW()
+        WHERE ingredient_type_id = $2 AND store_id = $3
+      `, [autoSelectCheapest, target.ingredientTypeId, target.storeId])
+    } else {
+      await execute(`
+        UPDATE user_product_mappings
+        SET auto_select_cheapest = $1, updated_at = NOW()
+        WHERE user_id = $2 AND ingredient_type_id = $3 AND store_id = $4
+      `, [autoSelectCheapest, target.userId, target.ingredientTypeId, target.storeId])
+    }
   }
 
   const mapping = await fetchProductMappingByIdForUser(id, target.userId ?? null)

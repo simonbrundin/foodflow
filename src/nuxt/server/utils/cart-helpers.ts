@@ -82,10 +82,14 @@ export async function recalculateCartTotal(cartId: string): Promise<void> {
 /**
  * Product mapping with store info
  */
-interface ProductMappingRow {
+export interface ProductMappingRow {
+  id: string
   ingredient_type_id: string
   ingredient_type_name: string
   store_product_id: string
+  is_default: boolean
+  auto_select_cheapest: boolean
+  priority: number
 }
 
 /**
@@ -97,7 +101,8 @@ export async function getStoreMappings(
   userId: string | null = null
 ): Promise<ProductMappingRow[]> {
   const shared = await query<ProductMappingRow>(
-    `SELECT pm.ingredient_type_id, it.name as ingredient_type_name, pm.store_product_id
+    `SELECT pm.id, pm.ingredient_type_id, it.name as ingredient_type_name,
+            pm.store_product_id, pm.is_default, pm.auto_select_cheapest, pm.priority
      FROM product_mappings pm
      JOIN ingredient_types it ON pm.ingredient_type_id = it.id
      WHERE pm.store_id = $1
@@ -108,7 +113,8 @@ export async function getStoreMappings(
   if (!userId) return shared
 
   const personal = await query<ProductMappingRow>(
-    `SELECT pm.ingredient_type_id, it.name as ingredient_type_name, pm.store_product_id
+    `SELECT pm.id, pm.ingredient_type_id, it.name as ingredient_type_name,
+            pm.store_product_id, pm.is_default, pm.auto_select_cheapest, pm.priority
      FROM user_product_mappings pm
      JOIN ingredient_types it ON pm.ingredient_type_id = it.id
      WHERE pm.store_id = $1 AND pm.user_id = $2

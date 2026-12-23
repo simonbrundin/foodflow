@@ -122,6 +122,29 @@ function findProductSuggestions(ingredientType, store) {
 }
 ```
 
+### Automatiskt billigast alternativ
+
+En ingrediens och butik kan ha flera mappningar: en standardmappning
+(`is_default = true`) och valfria alternativ (`is_default = false`).
+`auto_select_cheapest` är en inställning per ingrediens + butik + scope
+(personlig eller delad) och sätts på alla mappningar i samma grupp.
+
+- När flaggan är på jämför `selectProductForIngredient`
+  (`shared/utils/product-selection.ts`) alla mappade alternativ.
+- Priset räknas för den **behövda mängden** med hela förpackningar
+  (`calculateCartItemPricing`) - inte bara lägst kr/kg. Exempel: 500 g
+  kycklingfilé kan bli billigare med ett 600g-paket än två 400g-paket.
+- Produkter som är slut i lager (`in_stock = false`) hoppas över. Vid lika pris
+  vinner standardprodukten. Om allt är slut i lager faller man tillbaka på
+  standardmappningen.
+- Används av `POST /api/cart/generate` och `GET /api/recipes/:id/price`
+  (personliga mappningar går före delade, som tidigare).
+- Alternativa produkter behöver också vara mappade; då spårar den dagliga
+  prisspårningen deras priser automatiskt (den läser alla mappningar).
+- UI: i `ProductMapper.vue` kan man lägga till en mappning som alternativ
+  (standard av) och slå på **Välj billigast automatiskt**. I
+  `/settings/mappings` kan flaggan slås av/på per ingrediens och butik.
+
 ## API Endpoints
 
 ```
@@ -158,6 +181,8 @@ DELETE /api/mappings/:id                        # Ta bort mappning (delad kräve
 - [x] Förslag genereras automatiskt (ProductMapper söker vid öppning och butiksbyte; suggest-endpoint finns)
 - [x] Bulk-import/exporter fungerar (JSON/CSV i UI:t och API:et)
 - [x] Mappningar kan redigeras/tas bort (PUT + "Gör standard" i UI:t, DELETE)
+- [x] Flera mappningar per ingrediens/butik (standard + alternativ) med automatisk val av billigast för behövda mängden
+- [x] Auto-valet hoppar över slut i lager, faller tillbaka på standard och används i varukorg + receptpris
 
 ## Anteckningar
 
@@ -171,6 +196,10 @@ DELETE /api/mappings/:id                        # Ta bort mappning (delad kräve
   tomträffar och spara-/sökfel. Ingrediensväljaren sorterar omappade först och markerar dem.
   Mappningslistan visar märke/pris/kr per kg; `POST /api/mappings` är idempotent och validerar
   att produkten tillhör butiken.
+- 2026-12-23: Automatiskt billigast-alternativ: `auto_select_cheapest` på
+  `product_mappings`/`user_product_mappings`, `selectProductForIngredient`,
+  kandidering i `cart/generate` och `recipes/:id/price`, UI i `ProductMapper`
+  och `/settings/mappings`. Enhetstester i `tests/shared/utils/product-selection.test.ts`.
 - 2026-12-19: Delade mappningar (admin-only ändringar) + personliga mappningar per Zitadel-användare
   (`user_product_mappings`). Täckningskort visar delade standardmappningar per butik; saknade
   ingredienser listas för admin. Personliga mappningar används före delade i varukorg och pris.

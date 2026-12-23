@@ -219,6 +219,24 @@ async function setDefaultMapping(id: string) {
   }
 }
 
+async function toggleAutoCheapest(mapping: ProductMapping) {
+  actionError.value = ''
+  actionMessage.value = ''
+  try {
+    const autoSelectCheapest = !mapping.autoSelectCheapest
+    await $fetch(`/api/mappings/${mapping.id}`, {
+      method: 'PUT',
+      body: { autoSelectCheapest }
+    })
+    actionMessage.value = autoSelectCheapest
+      ? `Väljer billigast automatiskt för ${mapping.ingredientTypeName} i ${mapping.storeName}`
+      : `Auto-pris avstängt för ${mapping.ingredientTypeName} i ${mapping.storeName}`
+    await refreshMappings()
+  } catch (caughtError: unknown) {
+    actionError.value = getErrorMessage(caughtError, 'Kunde inte uppdatera auto-valet')
+  }
+}
+
 async function exportMappings() {
   isExporting.value = true
   actionError.value = ''
@@ -301,6 +319,9 @@ async function handleImportFile(event: Event) {
             När du skapar en inköpslista matchas ingredienser automatiskt mot produkter
             i den valda butiken. Delade mappningar är gemensamma för alla användare och
             ändras bara av admin. Du kan lägga till personliga mappningar som bara gäller dig.
+            Lägg till flera mappningar för samma ingrediens och butik (standard + alternativ)
+            och slå på <strong>Välj billigast automatiskt</strong> så köps det billigaste alternativet
+            varje gång varukorgen skapas.
           </p>
         </div>
       </div>
@@ -662,6 +683,22 @@ async function handleImportFile(event: Event) {
                 >
                   Standard
                 </UBadge>
+                <UBadge
+                  v-else
+                  variant="subtle"
+                  color="gray"
+                  size="sm"
+                >
+                  Alternativ
+                </UBadge>
+                <UBadge
+                  v-if="mapping.isDefault && mapping.autoSelectCheapest"
+                  variant="subtle"
+                  color="emerald"
+                  size="sm"
+                >
+                  Billigast automatiskt
+                </UBadge>
                 <template v-if="canEditMapping(mapping)">
                   <UButton
                     v-if="!mapping.isDefault"
@@ -670,6 +707,14 @@ async function handleImportFile(event: Event) {
                     @click="setDefaultMapping(mapping.id)"
                   >
                     Gör standard
+                  </UButton>
+                  <UButton
+                    v-if="mapping.isDefault"
+                    variant="ghost"
+                    size="xs"
+                    @click="toggleAutoCheapest(mapping)"
+                  >
+                    {{ mapping.autoSelectCheapest ? 'Stäng av auto-pris' : 'Välj billigast automatiskt' }}
                   </UButton>
                   <UButton
                     variant="ghost"

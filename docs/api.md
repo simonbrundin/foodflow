@@ -111,6 +111,11 @@ Nitro-servern. Externt nås de via `https://foodflow.simonbrundin.com/api`
 Prisspårningen körs automatiskt en gång per dag (Europe/Stockholm). ICA-cookien
 förnyas automatiskt med headless Chromium och sparas i `store_scrape_sessions` –
 inget manuellt secret behövs.
+
+Varukorgsgenerering och receptpris väljer billigast mappade alternativ när en
+mappning har `autoSelectCheapest` påslaget: priset räknas för behövda mängden
+(hela förpackningar), slut i lager hoppas över och standardmappningen används
+som fallback.
 | `GET` | `/api/store-chains` | Lista butikskedjor (ICA, Willys, Coop m.fl.). |
 | `GET` | `/api/store-chains/:chainId` | Hämta kedjekonfiguration. |
 
@@ -144,9 +149,9 @@ inget manuellt secret behövs.
 | Metod | Endpoint | Beskrivning |
 |---|---|---|
 | `GET` | `/api/mappings` | Lista alla mappningar. |
-| `POST` | `/api/mappings` | Skapa mappning (idempotent, validerar butikstillhörighet). |
+| `POST` | `/api/mappings` | Skapa mappning (idempotent, validerar butikstillhörighet; `autoSelectCheapest` slår på billigast-val för ingrediensen/butiken). |
 | `GET` | `/api/mappings/:ingredientTypeId` | Mappningar för en ingredienstyp. |
-| `PUT` | `/api/mappings/:id` | Uppdatera mappning (produkt, standard, prioritet, anteckning). |
+| `PUT` | `/api/mappings/:id` | Uppdatera mappning (produkt, standard, `autoSelectCheapest`, prioritet, anteckning). |
 | `DELETE` | `/api/mappings/:id` | Ta bort mappning. |
 | `GET` | `/api/mappings/store/:storeId` | Mappningar för en butik. |
 | `GET` | `/api/mappings/suggest/:ingredientTypeId` | Rankade produktförslag. Query: `storeId`. |

@@ -242,6 +242,7 @@ export function mapProductMapping(row: Record<string, unknown>): ProductMapping 
       : undefined,
     productUnit: row.product_unit ? String(row.product_unit) : undefined,
     isDefault: Boolean(row.is_default),
+    autoSelectCheapest: Boolean(row.auto_select_cheapest),
     priority: Number(row.priority),
     notes: row.notes ? String(row.notes) : undefined,
     createdAt: new Date(String(row.created_at)),
